@@ -1,0 +1,28 @@
+CHECKTIVA - COMBO COMPLETO
+==========================
+
+Archivos:
+1) index.html
+2) supabase-checktiva.sql
+
+PARA CREAR LA BASE NUEVA:
+1. En Supabase crea un proyecto nuevo.
+2. Entra a SQL Editor.
+3. Pega TODO el contenido de supabase-checktiva.sql y oprime Run.
+4. Entra a Project Settings > API.
+5. Copia Project URL y la clave publishable (sb_publishable_...).
+   NO uses la service_role.
+
+PARA CONECTAR EL INDEX A LA BASE NUEVA:
+En el index solo cambian estas 2 lineas:
+
+  var SUPABASE_URL = 'https://TU-PROYECTO.supabase.co';
+  var SUPABASE_KEY = 'sb_publishable_TU_CLAVE';
+
+Si quieres, mandame la Project URL y la clave publishable de la base nueva
+y te devuelvo el index ya conectado, listo para subir a GitHub.
+
+IMPORTANTE:
+- La base nueva empieza vacia: sin eventos, sin cuentas y sin compras viejas.
+- Primero abre el link nuevo en tu celular de administrador para que suban tus eventos.
+- Despues abre el mismo link en otro celular, sin cuenta, y el evento debe aparecer solo.
