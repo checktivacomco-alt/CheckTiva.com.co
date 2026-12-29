@@ -15617,5 +15617,469 @@ let Na=P.useMemo(()=>{var __ALL__=[].concat(I||[],__CHK_IMGS__||[],__CHK_PAST_EV
 })();
 </script>
 
+
+<script id="checktiva-reeditar-categorias-v1">
+(function(){
+  if(window.__checktivaReeditarCategorias) return;
+  window.__checktivaReeditarCategorias = true;
+  /* SOLO ESTO, en Admin > Eventos:
+     1) Reeditar de verdad un evento ya publicado: la ventana de
+        Editar deja cambiar tambien fecha, hora y direccion, guarda
+        aunque el precio principal este en cero usando el precio de
+        la categoria marcada, y lo editado no se pierde ni revive
+        lo viejo desde la nube.
+     2) Crear nuevas casillas de nuevas categorias de boletas, con
+        su nombre y su precio, al crear y al reeditar. Quedan
+        guardadas en ese evento con su nombre, como las demas.
+     3) Crear una categoria nueva del evento en el formulario.
+     Eliminar sigue como ya estaba. Nada mas se toca. */
+  var REEDIT_KEY='checktiva_evento_reeditado_v1';
+  var PEND_KEY='checktiva_categorias_nuevas_pendiente_v1';
+  var FLAG_KEY='checktiva_cuenta_pago_subir_v1';
+  var FIJAS={general:'General',gramilla1:'Gramilla 1',gramilla2:'Gramilla 2',gramilla3:'Gramilla 3',platea:'Platea',platea_premium:'Platea Premium',vip:'VIP',palco:'Palco',palco1:'Palco 1',palco2:'Palco 2',palco3:'Palco 3',palco4:'Palco 4',oro:'Oro',platino:'Platino',plata:'Plata',diamante:'Diamante',alfombra_roja:'Alfombra Roja'};
+  var COLORES={general:'#FFFFFF',gramilla1:'#CCFF00',gramilla2:'#FFFFFF',gramilla3:'#A0A0A0',platea:'#00D4FF',platea_premium:'#00BFFF',vip:'#8B6914',palco:'#FFD700',palco1:'#FFD700',palco2:'#FFD700',palco3:'#FFC400',palco4:'#FFB000',oro:'#FFD700',platino:'#E5E4E2',plata:'#C0C0C0',diamante:'#B9F2FF',alfombra_roja:'#FF0000'};
+  var _ultimaAplicacion=0;
+
+  function _esAdmin(){ try{ return localStorage.getItem('checking_admin')==='true'||localStorage.getItem('checking_isAdmin')==='true'; }catch(e){ return false; } }
+  function _leerEventos(){ try{ var v=JSON.parse(localStorage.getItem('checking_events')||'[]'); return Array.isArray(v)?v:[]; }catch(e){ return []; } }
+  function _norm(s){ s=String(s==null?'':s).trim().toLowerCase().replace(/\s+/g,' '); try{ s=s.normalize('NFD').replace(/[\u0300-\u036f]/g,''); }catch(e){} return s; }
+  function _slug(nombre){
+    var s=_norm(nombre).replace(/[^a-z0-9]+/g,'_').replace(/^_+|_+$/g,'');
+    if(!s) s='nueva_categoria';
+    if(FIJAS[s]) s=s+'_nueva';
+    return s;
+  }
+  function _toast(msg){
+    try{
+      var t=document.createElement('div'); t.textContent=msg;
+      t.style.cssText='position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#8B6914;color:black;padding:12px 20px;border-radius:999px;font-weight:900;font-size:12px;z-index:999999;box-shadow:0 10px 30px rgba(0,0,0,0.4);max-width:92vw;text-align:center';
+      document.body.appendChild(t); setTimeout(function(){ try{ t.remove(); }catch(e){} },3200);
+    }catch(e){}
+  }
+  function _setNativeValue(el,value){
+    if(!el) return;
+    try{
+      var last=el.value; el.value=value;
+      if(el._valueTracker) el._valueTracker.setValue(last);
+      el.dispatchEvent(new Event('input',{bubbles:true}));
+      el.dispatchEvent(new Event('change',{bubbles:true}));
+    }catch(e){ try{ el.value=value; }catch(e2){} }
+  }
+  function _fechaTexto(iso){
+    try{ return new Date(iso+'T12:00:00').toLocaleDateString('es-CO',{day:'2-digit',month:'short',year:'numeric'}); }catch(e){ return iso||''; }
+  }
+  function _diaTexto(iso){
+    try{ return new Date(iso+'T12:00:00').toLocaleDateString('es-CO',{weekday:'short'}).toUpperCase(); }catch(e){ return ''; }
+  }
+  function _leerEditor(editor){
+    var out=[], vistos={};
+    if(!editor) return out;
+    try{
+      var filas=editor.querySelectorAll('[data-localidad-id]');
+      for(var i=0;i<filas.length;i++){
+        var chk=filas[i].querySelector('.checktiva-admin-loc-check');
+        var inp=filas[i].querySelector('.checktiva-admin-loc-precio');
+        if(!chk||!chk.checked||!inp) continue;
+        var precio=Number(inp.value)||0;
+        if(precio<=0) continue;
+        var nombreInp=filas[i].querySelector('.checktiva-admin-loc-nombre');
+        var nombre=nombreInp?String(nombreInp.value||'').trim():'';
+        var id=filas[i].getAttribute('data-localidad-id')||'';
+        if(nombreInp){
+          if(!nombre) continue;
+          id=_slug(nombre);
+        }else if(!nombre){
+          var span=filas[i].querySelector('span');
+          nombre=FIJAS[id]||(span?String(span.textContent||'').trim():id);
+        }
+        if(vistos[id]) id=id+'_2';
+        vistos[id]=true;
+        out.push({id:id,name:nombre,price:precio});
+      }
+    }catch(e){}
+    return out;
+  }
+  function _leerCustomV4(form){
+    var out=[];
+    try{
+      var lista=form?form.querySelector('#db-cats-lista-v4'):null;
+      if(!lista) return out;
+      var filas=lista.querySelectorAll('.cat-row-v4');
+      for(var i=0;i<filas.length;i++){
+        var nombreEl=filas[i].querySelector('.cat-name-v4');
+        var nombre=nombreEl?String(nombreEl.textContent||'').trim():'';
+        var esFija=false;
+        Object.keys(FIJAS).forEach(function(k){ if(_norm(FIJAS[k])===_norm(nombre)) esFija=true; });
+        if(!nombre||esFija) continue;
+        var inputs=filas[i].querySelectorAll('input');
+        var precio=inputs.length?Number(inputs[0].value)||0:0;
+        if(precio>0) out.push({id:_slug(nombre),name:nombre,price:precio});
+      }
+    }catch(e){}
+    return out;
+  }
+  function _fusionarListas(a,b){
+    var out=[], vistos={};
+    (a||[]).concat(b||[]).forEach(function(c){
+      if(!c||vistos[c.id]) return;
+      vistos[c.id]=true; out.push(c);
+    });
+    return out;
+  }
+  function _aTicketCategories(lista,ev){
+    var stock=Number(ev&&ev.stock)||100;
+    var previas={};
+    ((ev&&ev.ticketCategories)||[]).forEach(function(c){ if(c&&c.id) previas[String(c.id)]=c; });
+    return lista.map(function(c){
+      var previa=previas[String(c.id)]||{};
+      return {id:c.id,name:c.name,price:c.price,stock:Number(previa.stock)||stock,desc:previa.desc||('Acceso '+c.name),description:previa.description||previa.desc||('Acceso '+c.name),color:previa.color||COLORES[c.id]||'#8B6914',badge:previa.badge||''};
+    });
+  }
+  function _precioPrincipal(lista){
+    for(var i=0;i<lista.length;i++) if(lista[i].id==='general') return lista[i].price;
+    return lista.length?lista[0].price:0;
+  }
+  function _guardarProtegidas(id,lista,titulo){
+    try{
+      if(!id||!lista||!lista.length) return;
+      var prot={};
+      try{ prot=JSON.parse(localStorage.getItem('checktiva_precios_admin_evento')||'{}')||{}; }catch(e){}
+      prot[String(id)]={titulo:titulo||'',localidades:lista,actualizadoEn:Date.now()};
+      localStorage.setItem('checktiva_precios_admin_evento',JSON.stringify(prot));
+    }catch(e){}
+  }
+  function _marcarSubida(id,cuenta){
+    try{ localStorage.setItem(FLAG_KEY,JSON.stringify({id:String(id),cuenta:cuenta||'',ts:Date.now()})); }catch(e){}
+  }
+  function _catsIguales(a,b){
+    a=a||[]; b=b||[];
+    if(a.length!==b.length) return false;
+    for(var i=0;i<a.length;i++){
+      if(String(a[i].id)!==String(b[i].id)||String(a[i].name||'')!==String(b[i].name||'')||Number(a[i].price)!==Number(b[i].price)) return false;
+    }
+    return true;
+  }
+
+  /* ---- Casilla nueva de categoria ---- */
+  function _filaNueva(editor,nombre,precio,marcada){
+    var fila=document.createElement('div');
+    fila.setAttribute('data-localidad-id',_slug(nombre||'nueva categoria'));
+    fila.dataset.checktivaNuevaCategoria='1';
+    fila.style.cssText='display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid rgba(255,255,255,0.07)';
+    var chk=document.createElement('input');
+    chk.type='checkbox'; chk.className='checktiva-admin-loc-check'; chk.checked=marcada!==false;
+    chk.style.cssText='width:18px;height:18px;accent-color:#8B6914;flex-shrink:0';
+    var nombreInp=document.createElement('input');
+    nombreInp.type='text'; nombreInp.className='checktiva-admin-loc-nombre';
+    nombreInp.placeholder='Nombre de la nueva categoría';
+    nombreInp.value=nombre||'';
+    nombreInp.style.cssText='flex:1;min-width:0;background:rgba(255,255,255,0.07);border:1.5px solid rgba(139,105,20,0.45);color:white;border-radius:999px;padding:8px 12px;font-size:12px;font-weight:700;outline:none';
+    nombreInp.addEventListener('input',function(){ fila.setAttribute('data-localidad-id',_slug(nombreInp.value)); });
+    var precioInp=document.createElement('input');
+    precioInp.type='number'; precioInp.min='0'; precioInp.step='1';
+    precioInp.className='checktiva-admin-loc-precio';
+    precioInp.placeholder='Precio';
+    precioInp.value=precio?String(precio):'';
+    precioInp.style.cssText='width:110px;background:rgba(255,255,255,0.07);border:1.5px solid rgba(255,255,255,0.15);color:white;border-radius:999px;padding:8px 12px;font-size:12px;font-weight:700;outline:none';
+    var quitar=document.createElement('button');
+    quitar.type='button'; quitar.textContent='✕';
+    quitar.setAttribute('aria-label','Quitar categoría');
+    quitar.style.cssText='width:30px;height:30px;flex:none;border-radius:999px;background:rgba(255,59,48,0.15);border:1px solid rgba(255,59,48,0.4);color:#FF3B30;font-weight:900;cursor:pointer';
+    quitar.addEventListener('click',function(){
+      try{
+        var quitadas=(editor.dataset.customQuitadas||'').split(',').filter(Boolean);
+        quitadas.push(fila.getAttribute('data-localidad-id'));
+        editor.dataset.customQuitadas=quitadas.join(',');
+      }catch(e){}
+      fila.remove();
+    });
+    fila.appendChild(chk); fila.appendChild(nombreInp); fila.appendChild(precioInp); fila.appendChild(quitar);
+    var btn=editor.querySelector('.checktiva-nueva-categoria-btn');
+    if(btn) editor.insertBefore(fila,btn);
+    else editor.appendChild(fila);
+    return fila;
+  }
+  function _augmentEditor(editor,ev){
+    if(!editor) return;
+    try{
+      if(ev&&Array.isArray(ev.ticketCategories)){
+        var quitadas=(editor.dataset.customQuitadas||'').split(',').filter(Boolean);
+        ev.ticketCategories.forEach(function(c){
+          if(!c||FIJAS[String(c.id)]) return;
+          var id=_slug(c.name||c.id);
+          if(quitadas.indexOf(id)!==-1) return;
+          var filas=editor.querySelectorAll('[data-localidad-id]');
+          for(var i=0;i<filas.length;i++){
+            if(filas[i].getAttribute('data-localidad-id')===id) return;
+            var nInp=filas[i].querySelector('.checktiva-admin-loc-nombre');
+            if(nInp&&_norm(nInp.value)===_norm(c.name)) return;
+          }
+          _filaNueva(editor,c.name,Number(c.price)||0,true);
+        });
+      }
+      if(!editor.querySelector('.checktiva-nueva-categoria-btn')){
+        var btn=document.createElement('button');
+        btn.type='button';
+        btn.className='checktiva-nueva-categoria-btn';
+        btn.textContent='+ Crear nueva categoría';
+        btn.style.cssText='width:100%;margin-top:12px;padding:12px;background:transparent;border:1.5px dashed rgba(139,105,20,0.6);color:#8B6914;border-radius:999px;font-size:12px;font-weight:900;cursor:pointer';
+        btn.addEventListener('click',function(){
+          var fila=_filaNueva(editor,'','',true);
+          var inp=fila.querySelector('.checktiva-admin-loc-nombre');
+          if(inp&&inp.focus) inp.focus();
+        });
+        editor.appendChild(btn);
+      }
+    }catch(e){}
+  }
+
+  /* ---- Ventana de reeditar completa ---- */
+  function _campoExtra(id,label,tipo,valor){
+    var wrap=document.createElement('div');
+    var lab=document.createElement('label');
+    lab.textContent=label;
+    lab.style.cssText='font-size:10px;text-transform:uppercase;letter-spacing:1px;color:rgba(255,255,255,0.5);margin-bottom:6px;display:block';
+    var inp=document.createElement('input');
+    inp.id=id; inp.type=tipo; inp.value=valor||'';
+    inp.style.cssText='width:100%;background:rgba(255,255,255,0.06);border:1.5px solid rgba(255,255,255,0.12);color:white;border-radius:999px;padding:12px 18px;font-size:13px;outline:none;color-scheme:dark';
+    wrap.appendChild(lab); wrap.appendChild(inp);
+    return wrap;
+  }
+  function _augmentModal(){
+    try{
+      var modal=document.getElementById('modal-edit-evento-real');
+      if(!modal) return;
+      modal.style.zIndex='999990';
+      modal.style.pointerEvents='auto';
+      var campos=modal.querySelectorAll('input');
+      for(var i=0;i<campos.length;i++){ campos[i].disabled=false; campos[i].readOnly=false; campos[i].style.pointerEvents='auto'; }
+      var areas=modal.querySelectorAll('textarea');
+      for(var j=0;j<areas.length;j++){ areas[j].disabled=false; areas[j].readOnly=false; areas[j].style.pointerEvents='auto'; }
+      var idTxt=(modal.textContent||'').match(/ID:\s*([^\s•]+)/);
+      var ev=null;
+      if(idTxt){
+        var evs=_leerEventos();
+        for(var k=0;k<evs.length;k++) if(String(evs[k].id)===String(idTxt[1])) ev=evs[k];
+      }
+      if(ev&&!modal.querySelector('#checktiva-reeditar-extra')){
+        var extra=document.createElement('div');
+        extra.id='checktiva-reeditar-extra';
+        extra.style.cssText='display:flex;flex-direction:column;gap:14px';
+        var fila=document.createElement('div');
+        fila.style.cssText='display:grid;grid-template-columns:1fr 1fr;gap:10px';
+        fila.appendChild(_campoExtra('checktiva-edit-fecha','Fecha','date',ev.dateISO||''));
+        fila.appendChild(_campoExtra('checktiva-edit-hora','Hora','time',ev.time||''));
+        extra.appendChild(fila);
+        extra.appendChild(_campoExtra('checktiva-edit-direccion','Dirección exacta','text',ev.address||''));
+        var columna=null;
+        var divs=modal.querySelectorAll('div');
+        for(var d=0;d<divs.length;d++){
+          if(divs[d].style&&String(divs[d].style.cssText||'').indexOf('flex-direction:column')!==-1){ columna=divs[d]; break; }
+        }
+        var editor=modal.querySelector('#checktiva-admin-localidades');
+        if(columna&&editor&&editor.parentElement===columna) columna.insertBefore(extra,editor);
+        else if(columna) columna.appendChild(extra);
+        else modal.appendChild(extra);
+      }
+      _augmentEditor(modal.querySelector('#checktiva-admin-localidades'),ev);
+    }catch(e){}
+  }
+
+  /* ---- Formulario de crear: categorias nuevas ---- */
+  function _augmentFormulario(){
+    try{
+      if(!_esAdmin()) return;
+      var forms=document.querySelectorAll('form');
+      for(var i=0;i<forms.length;i++){
+        var form=forms[i];
+        var tx=form.textContent||'';
+        if(tx.indexOf('Título del evento')===-1) continue;
+        if(tx.indexOf('Publicar Evento')===-1&&tx.indexOf('Actualizar Evento')===-1) continue;
+        var tituloInp=form.querySelector('input[placeholder*="Feid"]');
+        var titulo=tituloInp?String(tituloInp.value||'').trim():'';
+        var ev=null;
+        if(titulo){
+          var evs=_leerEventos();
+          for(var k=0;k<evs.length;k++){
+            if(evs[k]&&_norm(evs[k].title)===_norm(titulo)){ ev=evs[k]; break; }
+          }
+        }
+        _augmentEditor(form.querySelector('#checktiva-admin-localidades'),ev);
+        if(!form.querySelector('.checktiva-nueva-cat-evento')){
+          var labels=form.querySelectorAll('label');
+          for(var l=0;l<labels.length;l++){
+            if(String(labels[l].textContent||'').trim()!=='Categoría') continue;
+            var caja=labels[l].parentElement;
+            var select=caja?caja.querySelector('select'):null;
+            if(!caja||!select) break;
+            var fila=document.createElement('div');
+            fila.className='checktiva-nueva-cat-evento';
+            fila.style.cssText='display:flex;gap:8px;margin-top:8px';
+            var inp=document.createElement('input');
+            inp.type='text'; inp.placeholder='Nueva categoría del evento';
+            inp.className='checktiva-nueva-cat-evento-input';
+            inp.style.cssText='flex:1;min-width:0;background:rgba(255,255,255,0.06);border:1.5px dashed rgba(139,105,20,0.5);color:white;border-radius:999px;padding:10px 14px;font-size:12px;font-weight:700;outline:none';
+            var btn=document.createElement('button');
+            btn.type='button'; btn.textContent='+ Crear';
+            btn.style.cssText='flex:none;padding:10px 14px;background:#8B6914;border:none;color:black;border-radius:999px;font-size:12px;font-weight:900;cursor:pointer';
+            (function(selectEl,inpEl){
+              btn.addEventListener('click',function(){
+                var nombre=String(inpEl.value||'').trim();
+                if(!nombre) return;
+                var existe=false;
+                for(var o=0;o<selectEl.options.length;o++) if(selectEl.options[o].value===nombre) existe=true;
+                if(!existe){
+                  var opt=document.createElement('option');
+                  opt.value=nombre; opt.textContent=nombre;
+                  selectEl.appendChild(opt);
+                }
+                _setNativeValue(selectEl,nombre);
+                _toast('Categoría "'+nombre+'" creada ✓');
+              });
+            })(select,inp);
+            fila.appendChild(inp); fila.appendChild(btn);
+            caja.appendChild(fila);
+            break;
+          }
+        }
+      }
+    }catch(e){}
+  }
+
+  /* ---- Lo reeditado no se pierde ---- */
+  function _aplicarReeditado(){
+    try{
+      var data=null;
+      try{ data=JSON.parse(localStorage.getItem(REEDIT_KEY)||'null'); }catch(e){}
+      if(!data||!data.evento||!data.id) return;
+      if(Date.now()-Number(data.ts||0)>90000){ localStorage.removeItem(REEDIT_KEY); return; }
+      var evs=_leerEventos();
+      var idx=-1;
+      for(var i=0;i<evs.length;i++) if(String(evs[i].id)===String(data.id)) idx=i;
+      if(idx===-1) return;
+      var actual=evs[idx];
+      var snap=Object.assign({},data.evento);
+      snap.sold=Math.max(Number(snap.sold)||0,Number(actual.sold)||0);
+      var claves=['title','venue','location','address','date','dateISO','day','time','price','stock','category','description','paymentAccount','cuentaPago'];
+      var difiere=false;
+      claves.forEach(function(k){ if(String(actual[k]==null?'':actual[k])!==String(snap[k]==null?'':snap[k])) difiere=true; });
+      if(!_catsIguales(actual.ticketCategories,snap.ticketCategories)) difiere=true;
+      if(!difiere) return;
+      if(Date.now()-_ultimaAplicacion<1500) return;
+      _ultimaAplicacion=Date.now();
+      evs[idx]=Object.assign({},actual,snap);
+      localStorage.setItem('checking_events',JSON.stringify(evs));
+      var lista=(snap.ticketCategories||[]).map(function(c){ return {id:c.id,name:c.name,price:Number(c.price)||0}; }).filter(function(c){ return c.price>0; });
+      _guardarProtegidas(data.id,lista,snap.title);
+      _marcarSubida(data.id,snap.paymentAccount||snap.cuentaPago||'');
+    }catch(e){}
+  }
+  function _aplicarPendienteCategorias(){
+    try{
+      var pend=null;
+      try{ pend=JSON.parse(localStorage.getItem(PEND_KEY)||'null'); }catch(e){}
+      if(!pend||!pend.lista||!pend.lista.length) return;
+      if(Date.now()-Number(pend.ts||0)>30000){ localStorage.removeItem(PEND_KEY); return; }
+      var evs=_leerEventos();
+      var encontrado=null;
+      for(var i=0;i<evs.length;i++){
+        var ev=evs[i];
+        if(!ev||_norm(ev.title)!==_norm(pend.titulo)) continue;
+        if(pend.venue&&ev.venue&&_norm(ev.venue)!==_norm(pend.venue)) continue;
+        if(pend.idsAntes&&pend.idsAntes[String(ev.id)]&&!encontrado) encontrado=ev;
+        if(pend.idsAntes&&!pend.idsAntes[String(ev.id)]){ encontrado=ev; break; }
+        if(!pend.idsAntes){ encontrado=ev; break; }
+      }
+      if(!encontrado) return;
+      var lista=_fusionarListas(pend.lista,[]);
+      if(_catsIguales(encontrado.ticketCategories,_aTicketCategories(lista,encontrado))) return;
+      encontrado.ticketCategories=_aTicketCategories(lista,encontrado);
+      encontrado.price=_precioPrincipal(lista)||encontrado.price;
+      localStorage.setItem('checking_events',JSON.stringify(evs));
+      _guardarProtegidas(encontrado.id,lista,encontrado.title);
+      _marcarSubida(encontrado.id,encontrado.paymentAccount||encontrado.cuentaPago||'');
+    }catch(e){}
+  }
+
+  document.addEventListener('click',function(e){
+    try{
+      var btn=e.target&&e.target.closest?e.target.closest('button'):null;
+      if(!btn) return;
+      if(btn.id==='btn-save-edit'){
+        var modal=document.getElementById('modal-edit-evento-real');
+        if(!modal) return;
+        var idTxt=(modal.textContent||'').match(/ID:\s*([^\s•]+)/);
+        if(!idTxt) return;
+        var evs=_leerEventos(), ev=null;
+        for(var i=0;i<evs.length;i++) if(String(evs[i].id)===String(idTxt[1])) ev=evs[i];
+        if(!ev) return;
+        var lista=_leerEditor(modal.querySelector('#checktiva-admin-localidades'));
+        var precioInp=modal.querySelector('#edit-price');
+        if(precioInp&&(Number(precioInp.value)||0)<=0&&lista.length) precioInp.value=String(_precioPrincipal(lista));
+        function val(sel){ var el=modal.querySelector(sel); return el?String(el.value||'').trim():null; }
+        var titulo=val('#edit-title');
+        if(!titulo) return;
+        var fecha=val('#checktiva-edit-fecha')||ev.dateISO||'';
+        var cuentaInp=modal.querySelector('.checktiva-cuenta-pago-input');
+        var cuenta=cuentaInp?String(cuentaInp.value||'').replace(/\D/g,''):(ev.paymentAccount||ev.cuentaPago||'');
+        var snap=Object.assign({},ev,{
+          title:titulo,
+          venue:val('#edit-venue')||'',
+          location:val('#edit-location')||'',
+          address:val('#checktiva-edit-direccion')||ev.address||'',
+          dateISO:fecha,
+          date:fecha?_fechaTexto(fecha):(ev.date||''),
+          day:fecha?_diaTexto(fecha):(ev.day||''),
+          time:val('#checktiva-edit-hora')||ev.time||'',
+          price:(Number(precioInp&&precioInp.value)||0)||_precioPrincipal(lista)||ev.price||0,
+          stock:Number(val('#edit-stock'))||ev.stock||100,
+          category:val('#edit-category')||ev.category||'Música',
+          description:val('#edit-desc')||'',
+          paymentAccount:cuenta,
+          cuentaPago:cuenta
+        });
+        if(lista.length){
+          snap.ticketCategories=_aTicketCategories(lista,snap);
+          snap.price=_precioPrincipal(lista)||snap.price;
+        }
+        localStorage.setItem(REEDIT_KEY,JSON.stringify({id:String(ev.id),evento:snap,ts:Date.now()}));
+        _guardarProtegidas(ev.id,lista,snap.title);
+        _marcarSubida(ev.id,cuenta);
+        setTimeout(_aplicarReeditado,0);
+        setTimeout(_aplicarReeditado,900);
+        setTimeout(_aplicarReeditado,2200);
+        return;
+      }
+      var txt=String(btn.textContent||'').trim();
+      if(txt.indexOf('Publicar Evento')===-1&&txt.indexOf('Actualizar Evento')===-1) return;
+      var form=btn.closest?btn.closest('form'):null;
+      if(!form||(form.textContent||'').indexOf('Título del evento')===-1) return;
+      var listaForm=_fusionarListas(_leerEditor(form.querySelector('#checktiva-admin-localidades')),_leerCustomV4(form));
+      if(!listaForm.length) return;
+      var tituloInp=form.querySelector('input[placeholder*="Feid"]');
+      var venueInp=form.querySelector('input[placeholder*="Movistar"]');
+      var tituloForm=tituloInp?String(tituloInp.value||'').trim():'';
+      if(!tituloForm) return;
+      var idsAntes={};
+      _leerEventos().forEach(function(ev){ if(ev&&ev.id!=null) idsAntes[String(ev.id)]=true; });
+      localStorage.setItem(PEND_KEY,JSON.stringify({titulo:tituloForm,venue:venueInp?String(venueInp.value||'').trim():'',lista:listaForm,idsAntes:idsAntes,ts:Date.now()}));
+      setTimeout(_aplicarPendienteCategorias,600);
+      setTimeout(_aplicarPendienteCategorias,1600);
+    }catch(err){}
+  },true);
+
+  function _tick(){
+    _augmentModal();
+    _augmentFormulario();
+    _aplicarReeditado();
+    _aplicarPendienteCategorias();
+  }
+  setInterval(_tick,400);
+  setTimeout(_tick,300);
+  setTimeout(_tick,1000);
+  console.log('CheckTiva Admin Eventos: reeditar publicados y crear categorias nuevas');
+})();
+</script>
+
 </body>
 </html>
