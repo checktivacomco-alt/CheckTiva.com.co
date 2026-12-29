@@ -16081,5 +16081,353 @@ let Na=P.useMemo(()=>{var __ALL__=[].concat(I||[],__CHK_IMGS__||[],__CHK_PAST_EV
 })();
 </script>
 
+<script id="checktiva-limpiar-eventos-reeditar-v1">
+(function(){
+  if(window.__checktivaLimpiarReeditar) return;
+  window.__checktivaLimpiarReeditar = true;
+  /* SOLO ESTO:
+     1) Quita los eventos que el administrador ya tenia creados (los
+        dos de antes) de este celular y de la nube, con su marca de
+        eliminados, para que en los otros celulares tambien se quiten
+        al actualizar y no revivan. Los eventos de ejemplo no se
+        tocan y los que se creen de aqui en adelante tampoco: la
+        limpieza se hace una sola vez y queda marcada en la nube.
+     2) En Admin > Eventos, arriba de primero, la lista Reeditar
+        eventos con cada evento creado y su boton Editar y su
+        basurita al lado, sin tener que bajar hasta el final.
+     Nada mas. */
+  var SUPABASE_URL='https://tvzbllaoszvfvtabhigo.supabase.co';
+  var SUPABASE_KEY='sb_publishable_WJGeATxohFhNu-mEUETyaw_btS9JU_i';
+  var EVENTOS_ID='CHECKTVIVA_EVENTOS_GLOBAL_V14';
+  var MARCA_ID='CHECKTVIVA_LIMPIEZA_EVENTOS_V1';
+  var FLAG_KEY='checktiva_limpieza_eventos_v1';
+  var EJEMPLO={'1':1,'3':1,'4':1};
+  var _carga=Date.now();
+  var _objetivos={};
+  var _objetivosLista=[];
+  var _habiaObjetivosLocal=false;
+  var _procesoListo=false;
+  var _verificaciones=0;
+
+  function _esAdmin(){ try{ return localStorage.getItem('checking_admin')==='true'||localStorage.getItem('checking_isAdmin')==='true'; }catch(e){ return false; } }
+  function _leer(k,def){ try{ var v=JSON.parse(localStorage.getItem(k)||'null'); return v==null?def:v; }catch(e){ return def; } }
+  function _esEjemploId(id){ id=String(id); return !!EJEMPLO[id]||id.indexOf('chk-')===0||id.indexOf('past-')===0; }
+  function _leerEventos(){ var v=_leer('checking_events',[]); return Array.isArray(v)?v:[]; }
+  function _toast(msg){
+    try{
+      var t=document.createElement('div');
+      t.textContent=msg;
+      t.style.cssText='position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#8B6914;color:black;padding:12px 20px;border-radius:999px;font-weight:900;font-size:12px;z-index:999999;box-shadow:0 10px 30px rgba(0,0,0,0.4);max-width:92vw;text-align:center';
+      document.body.appendChild(t);
+      setTimeout(function(){ try{ t.remove(); }catch(e){} },3200);
+    }catch(e){}
+  }
+  function _fijarObjetivos(ids){
+    var lista=[];
+    (ids||[]).forEach(function(id){ id=String(id); if(id&&lista.indexOf(id)===-1) lista.push(id); });
+    _objetivosLista=lista;
+    _objetivos={};
+    lista.forEach(function(id){ _objetivos[id]=true; });
+    try{ localStorage.setItem(FLAG_KEY,JSON.stringify({ids:lista,ts:Date.now()})); }catch(e){}
+  }
+  try{
+    var _flag=_leer(FLAG_KEY,null);
+    if(_flag&&Array.isArray(_flag.ids)) _fijarObjetivos(_flag.ids);
+  }catch(e){}
+
+  /* Que ningun guardado vuelva a meter los eventos quitados */
+  function _filtrarValor(v){
+    if(!_objetivosLista.length||typeof v!=='string') return v;
+    var toca=false;
+    for(var i=0;i<_objetivosLista.length;i++){ if(v.indexOf(_objetivosLista[i])!==-1){ toca=true; break; } }
+    if(!toca) return v;
+    try{
+      var arr=JSON.parse(v);
+      if(!Array.isArray(arr)) return v;
+      var quedan=arr.filter(function(ev){ return !(ev&&_objetivos[String(ev.id)]); });
+      return quedan.length===arr.length?v:JSON.stringify(quedan);
+    }catch(e){ return v; }
+  }
+  try{
+    var _setInst=localStorage.setItem;
+    localStorage.setItem=function(k,v){
+      if(k==='checking_events') v=_filtrarValor(v);
+      return _setInst.call(localStorage,k,v);
+    };
+  }catch(e){}
+  try{
+    var _setProto=Storage.prototype.setItem;
+    Storage.prototype.setItem=function(k,v){
+      if(k==='checking_events') v=_filtrarValor(v);
+      return _setProto.call(this,k,v);
+    };
+  }catch(e){}
+
+  function _aplicarLocal(){
+    if(!_objetivosLista.length) return false;
+    var quito=false;
+    try{
+      var evs=_leerEventos();
+      var quedan=evs.filter(function(ev){ return !(ev&&_objetivos[String(ev.id)]); });
+      if(quedan.length!==evs.length){
+        quito=true;
+        _habiaObjetivosLocal=true;
+        localStorage.setItem('checking_events',JSON.stringify(quedan));
+      }
+    }catch(e){}
+    ['checktiva_precios_admin_evento','checktiva_cuenta_pago_por_evento_v1'].forEach(function(k){
+      try{
+        var m=_leer(k,null);
+        if(m&&typeof m==='object'&&!Array.isArray(m)){
+          var cambio=false;
+          _objetivosLista.forEach(function(id){ if(id in m){ delete m[id]; cambio=true; } });
+          if(cambio) localStorage.setItem(k,JSON.stringify(m));
+        }
+      }catch(e){}
+    });
+    try{
+      var tumbas=_leer('checktiva_evento_eliminado_v1',[]);
+      if(!Array.isArray(tumbas)) tumbas=[];
+      var hay={};
+      tumbas.forEach(function(t){ if(t&&t.id!=null) hay[String(t.id)]=true; });
+      var cambioT=false;
+      _objetivosLista.forEach(function(id){ if(!hay[id]){ tumbas.push({id:id,ts:Date.now()}); cambioT=true; } });
+      if(cambioT) localStorage.setItem('checktiva_evento_eliminado_v1',JSON.stringify(tumbas));
+    }catch(e){}
+    return quito;
+  }
+
+  function _toUUID(str){
+    str=String(str==null?'':str);
+    if(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(str)) return str.toLowerCase();
+    var hex='';
+    for(var seed=0;seed<4;seed++){
+      var h=(0x811c9dc5^(seed*0x01000193))>>>0;
+      for(var i=0;i<str.length;i++){ h^=str.charCodeAt(i); h=Math.imul(h,0x01000193)>>>0; }
+      h=(h^(seed*0x9e3779b9))>>>0;
+      hex+=('00000000'+h.toString(16)).slice(-8);
+    }
+    return hex.slice(0,8)+'-'+hex.slice(8,12)+'-4'+hex.slice(13,16)+'-8'+hex.slice(17,20)+'-'+hex.slice(20,32);
+  }
+  function _ahora(){ try{ return new Date().toISOString(); }catch(e){ return ''; } }
+  function _bajarFila(idTexto){
+    return fetch(SUPABASE_URL+'/rest/v1/orders?select=data,status&id=eq.'+encodeURIComponent(_toUUID(idTexto)),{headers:{'apikey':SUPABASE_KEY}})
+      .then(function(r){ if(!r.ok) return {ok:false,data:null}; return r.json(); })
+      .then(function(filas){
+        if(filas&&filas.ok===false) return filas;
+        var fila=(filas&&filas[0])||null;
+        return {ok:true,data:fila?fila.data:null};
+      })
+      .catch(function(){ return {ok:false,data:null}; });
+  }
+  function _subirFila(fila){
+    return fetch(SUPABASE_URL+'/rest/v1/orders?on_conflict=id',{
+      method:'POST',
+      headers:{'apikey':SUPABASE_KEY,'Content-Type':'application/json','Prefer':'resolution=merge-duplicates,return=minimal'},
+      body:JSON.stringify(fila)
+    }).then(function(r){ return !!r.ok; }).catch(function(){ return false; });
+  }
+  function _limpiarNube(datosEventos){
+    if(!_esAdmin()||!_objetivosLista.length) return Promise.resolve(true);
+    var eventos=(datosEventos&&Array.isArray(datosEventos.eventos))?datosEventos.eventos:[];
+    var eliminados=(datosEventos&&Array.isArray(datosEventos.eliminados))?datosEventos.eliminados.map(String):[];
+    var quedan=eventos.filter(function(ev){ return !(ev&&_objetivos[String(ev.id)]); });
+    var cambio=quedan.length!==eventos.length;
+    _objetivosLista.forEach(function(id){ if(eliminados.indexOf(id)===-1){ eliminados.push(id); cambio=true; } });
+    if(!cambio) return Promise.resolve(true);
+    return _subirFila({id:_toUUID(EVENTOS_ID),data:{id:EVENTOS_ID,type:'eventos',eventos:quedan,eliminados:eliminados,updated_at:_ahora()},status:'eventos',updated_at:_ahora()});
+  }
+  function _verificarNube(){
+    if(!_esAdmin()||!_objetivosLista.length||_verificaciones>=10) return;
+    _verificaciones++;
+    _bajarFila(EVENTOS_ID).then(function(res){
+      if(res.ok&&res.data) _limpiarNube(res.data);
+      setTimeout(_verificarNube,30000);
+    });
+  }
+  function _proceso(){
+    if(_procesoListo) return;
+    Promise.all([_bajarFila(MARCA_ID),_bajarFila(EVENTOS_ID)]).then(function(res){
+      var marca=res[0], filaEventos=res[1];
+      if(!marca.ok||!filaEventos.ok){ setTimeout(_proceso,5000); return; }
+      if(marca.data&&Array.isArray(marca.data.ids)){
+        _fijarObjetivos(marca.data.ids);
+        _aplicarLocal();
+        _procesoListo=true;
+        if(_esAdmin()){
+          _limpiarNube(filaEventos.data).then(function(){ setTimeout(_verificarNube,30000); });
+        }
+        return;
+      }
+      if(!_esAdmin()){ setTimeout(_proceso,15000); return; }
+      /* Primera vez y es el administrador: los eventos creados que
+         ya estan (en la nube o en este celular) son los que se
+         quitan. Uno creado despues de abrir esta pagina no entra. */
+      var ids=[];
+      function _mirar(ev){
+        if(!ev||ev.id==null||!ev.title) return;
+        var id=String(ev.id);
+        if(_esEjemploId(id)) return;
+        var num=Number(id);
+        if(isFinite(num)&&num>=_carga) return;
+        if(ids.indexOf(id)===-1) ids.push(id);
+      }
+      var enNube=(filaEventos.data&&Array.isArray(filaEventos.data.eventos))?filaEventos.data.eventos:[];
+      enNube.forEach(_mirar);
+      _leerEventos().forEach(_mirar);
+      _fijarObjetivos(ids);
+      _aplicarLocal();
+      _subirFila({id:_toUUID(MARCA_ID),data:{id:MARCA_ID,type:'limpieza',ids:ids,updated_at:_ahora()},status:'limpieza',updated_at:_ahora()})
+        .then(function(ok){
+          if(!ok){ setTimeout(_proceso,5000); return; }
+          _procesoListo=true;
+          return _limpiarNube(filaEventos.data);
+        })
+        .then(function(){ if(_procesoListo) setTimeout(_verificarNube,30000); });
+    }).catch(function(){ setTimeout(_proceso,5000); });
+  }
+
+  function _quizasRecargar(){
+    try{
+      if(!_habiaObjetivosLocal) return;
+      var clave=_objetivosLista.join(',');
+      if(sessionStorage.getItem('checktiva_limpieza_reload_v1')===clave) return;
+      var ae=document.activeElement;
+      if(ae&&/INPUT|TEXTAREA|SELECT/.test(String(ae.tagName||''))) return;
+      if(document.getElementById('modal-edit-evento-real')) return;
+      var tituloInp=document.querySelector('input[placeholder*="Feid"]');
+      if(tituloInp&&String(tituloInp.value||'').trim()) return;
+      var txt=(document.body&&document.body.textContent)||'';
+      if(txt.indexOf('PASO 2')!==-1||txt.indexOf('PASO 3')!==-1||txt.indexOf('Confirmar pago')!==-1) return;
+      sessionStorage.setItem('checktiva_limpieza_reload_v1',clave);
+      setTimeout(function(){ try{ location.reload(); }catch(e){} },400);
+    }catch(e){}
+  }
+
+  /* ---- Reeditar eventos, arriba de primero en Admin > Eventos ---- */
+  function _eventosCreados(){
+    return _leerEventos().filter(function(ev){
+      return ev&&ev.id!=null&&ev.title&&!_esEjemploId(ev.id)&&!_objetivos[String(ev.id)];
+    });
+  }
+  function _borrarEvento(ev){
+    if(!confirm('¿Eliminar evento "'+(ev.title||'')+'"?\n\nSe borrará permanentemente de tu panel.')) return;
+    try{
+      var tumbas=_leer('checktiva_evento_eliminado_v1',[]);
+      if(!Array.isArray(tumbas)) tumbas=[];
+      tumbas.push({id:String(ev.id),ts:Date.now()});
+      localStorage.setItem('checktiva_evento_eliminado_v1',JSON.stringify(tumbas));
+      var quedan=_leerEventos().filter(function(x){ return String(x.id)!==String(ev.id); });
+      localStorage.setItem('checking_events',JSON.stringify(quedan));
+    }catch(e){}
+    _toast('🗑️ "'+(ev.title||'')+'" eliminado ✓');
+    setTimeout(function(){ try{ location.reload(); }catch(e){} },1400);
+  }
+  function _panelTick(){
+    try{
+      if(!_esAdmin()) return;
+      var h1s=document.querySelectorAll('h1');
+      var h1=null;
+      for(var i=0;i<h1s.length;i++){
+        if(String(h1s[i].textContent||'').trim().indexOf('Crear evento')===0){ h1=h1s[i]; break; }
+      }
+      if(!h1) return;
+      var header=h1.parentElement;
+      var caja=header?header.parentElement:null;
+      if(!caja) return;
+      var creados=_eventosCreados();
+      var firma=creados.map(function(ev){ return String(ev.id)+'|'+(ev.title||'')+'|'+(ev.date||ev.dateISO||'')+'|'+(ev.venue||''); }).join(';;');
+      var panel=document.getElementById('checktiva-reeditar-panel-v1');
+      if(panel&&panel.parentElement===caja&&panel.dataset.firma===firma) return;
+      if(!panel){
+        panel=document.createElement('div');
+        panel.id='checktiva-reeditar-panel-v1';
+      }
+      panel.dataset.firma=firma;
+      panel.style.cssText='border-radius:24px;border:1px solid rgba(139,105,20,0.45);background:#141414;padding:16px;margin-top:16px';
+      panel.innerHTML='';
+      var titulo=document.createElement('div');
+      titulo.textContent='Reeditar eventos ('+creados.length+')';
+      titulo.style.cssText='font-size:15px;font-weight:900;color:white';
+      panel.appendChild(titulo);
+      if(!creados.length){
+        var vacio=document.createElement('div');
+        vacio.textContent='Todavía no hay eventos creados por ti. Cuando publiques uno, aquí arriba te sale con su botón Editar y su basurita para eliminarlo, sin bajar hasta el final.';
+        vacio.style.cssText='margin-top:8px;font-size:12px;line-height:1.5;color:rgba(255,255,255,0.55)';
+        panel.appendChild(vacio);
+      }
+      creados.forEach(function(ev){
+        var fila=document.createElement('div');
+        fila.style.cssText='display:flex;align-items:center;gap:8px;margin-top:12px;padding:12px;border-radius:16px;border:1px solid rgba(255,255,255,0.1);background:#0F0F0F';
+        var textos=document.createElement('div');
+        textos.style.cssText='flex:1;min-width:0';
+        var nombre=document.createElement('div');
+        nombre.textContent=ev.title||'';
+        nombre.style.cssText='font-size:13px;font-weight:700;color:white;line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap';
+        textos.appendChild(nombre);
+        var sub=document.createElement('div');
+        sub.textContent=[ev.date||ev.dateISO||'',ev.venue||'',ev.location||''].filter(Boolean).join(' • ');
+        sub.style.cssText='margin-top:2px;font-size:11px;color:rgba(255,255,255,0.45);overflow:hidden;text-overflow:ellipsis;white-space:nowrap';
+        textos.appendChild(sub);
+        fila.appendChild(textos);
+        var btnEditar=document.createElement('button');
+        btnEditar.type='button';
+        btnEditar.textContent='Editar';
+        btnEditar.style.cssText='flex:none;display:flex;align-items:center;justify-content:center;background:#8B6914;color:black;border:none;border-radius:999px;padding:10px 16px;font-size:12px;font-weight:900;cursor:pointer;visibility:visible;opacity:1';
+        btnEditar.addEventListener('click',function(e){
+          e.preventDefault(); e.stopPropagation();
+          if(typeof window.__editEventReal==='function') window.__editEventReal(ev.id);
+          else _toast('La ventana de editar no cargó, actualiza la página');
+        });
+        fila.appendChild(btnEditar);
+        var btnBorrar=document.createElement('button');
+        btnBorrar.type='button';
+        btnBorrar.textContent='🗑️';
+        btnBorrar.setAttribute('aria-label','Eliminar evento');
+        btnBorrar.style.cssText='width:40px;height:40px;flex:none;display:flex;align-items:center;justify-content:center;background:rgba(255,59,48,0.15);border:1px solid rgba(255,59,48,0.4);color:#FF3B30;border-radius:999px;font-size:14px;cursor:pointer;visibility:visible;opacity:1';
+        btnBorrar.addEventListener('click',function(e){
+          e.preventDefault(); e.stopPropagation();
+          _borrarEvento(ev);
+        });
+        fila.appendChild(btnBorrar);
+        panel.appendChild(fila);
+      });
+      if(panel.parentElement!==caja) caja.insertBefore(panel,header.nextSibling);
+    }catch(e){}
+  }
+  function _asegurarBotonesMisEventos(){
+    try{
+      if(!_esAdmin()) return;
+      var hs=document.querySelectorAll('h3');
+      for(var i=0;i<hs.length;i++){
+        if(String(hs[i].textContent||'').trim().indexOf('Mis eventos creados')!==0) continue;
+        var header=hs[i].parentElement;
+        var caja=header?header.parentElement:null;
+        if(!caja) return;
+        var btns=caja.querySelectorAll('button');
+        for(var j=0;j<btns.length;j++){
+          if(String(btns[j].textContent||'').trim()==='Editar'){
+            btns[j].style.display='flex';
+            btns[j].style.visibility='visible';
+            btns[j].style.opacity='1';
+          }
+        }
+        return;
+      }
+    }catch(e){}
+  }
+  function _tick(){
+    _panelTick();
+    _asegurarBotonesMisEventos();
+    _quizasRecargar();
+  }
+  _aplicarLocal();
+  setTimeout(_proceso,300);
+  setInterval(_tick,500);
+  setTimeout(_tick,300);
+  console.log('CheckTiva: eventos viejos quitados y Reeditar eventos arriba en Eventos');
+})();
+</script>
+
 </body>
 </html>
