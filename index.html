@@ -15224,12 +15224,14 @@ let Na=P.useMemo(()=>{var __ALL__=[].concat(I||[],__CHK_IMGS__||[],__CHK_PAST_EV
 (function(){
   if(window.__checktivaEditarEliminarEventos) return;
   window.__checktivaEditarEliminarEventos = true;
-  /* SOLO ESTO, solo en Admin > Eventos > Mis eventos creados:
-     que todo evento ya publicado y todo evento que se cree de aqui en
-     adelante se pueda volver a EDITAR y se pueda ELIMINAR si se quiere.
-     El boton se resuelve al momento de tocarlo (no antes), asi funciona
-     tambien con el evento recien publicado, y lo editado/eliminado no
-     se pierde ni revive al recargar. Nada mas se toca. */
+  /* SOLO ESTO, solo en el panel de administrador, en Eventos >
+     Mis eventos creados, nunca para las personas:
+     TODOS los eventos que ya estan ahi y todos los que se creen de
+     aqui en adelante salen con su boton Editar y su basurita de
+     eliminar al lado, tal como salen en los otros. Si un evento ya
+     creado no sale en esa lista, se pone su tarjeta ahi mismo con
+     los dos botones. Editar abre la ventana de editar de siempre y
+     eliminar pregunta y lo elimina sin que reviva. Nada mas. */
   var TOMB_KEY = 'checktiva_evento_eliminado_v1';
   var FLAG_KEY = 'checktiva_cuenta_pago_subir_v1';
   var _ultimaReescritura = 0;
@@ -15250,74 +15252,254 @@ let Na=P.useMemo(()=>{var __ALL__=[].concat(I||[],__CHK_IMGS__||[],__CHK_PAST_EV
       setTimeout(function(){ try{ t.remove(); }catch(e){} },3200);
     }catch(e){}
   }
-  function _contenedorMisEventos(){
+  function _contenedor(){
     var hs=document.querySelectorAll('h3');
     for(var i=0;i<hs.length;i++){
       if(String(hs[i].textContent||'').trim().indexOf('Mis eventos creados')===0){
         var header=hs[i].parentElement;
-        return header?header.parentElement:null;
+        return {h3:hs[i], caja:header?header.parentElement:null};
       }
     }
     return null;
   }
-  function _tituloDeCard(card){
+  function _grid(caja){
+    if(!caja) return null;
+    for(var i=0;i<caja.children.length;i++){
+      var hijo=caja.children[i];
+      if(hijo && String(hijo.className||'').indexOf('grid')!==-1) return hijo;
+    }
+    return caja.children.length?caja.children[caja.children.length-1]:null;
+  }
+  function _tituloCard(card){
     try{
       var el=card.querySelector('div.text-\\[13px\\].font-bold') || card.querySelector('div.text-white.leading-tight');
       return el?String(el.textContent||'').trim():'';
     }catch(e){ return ''; }
   }
-  function _cardDeBoton(btn, contenedor){
-    var nodo=btn;
-    for(var nivel=0;nivel<7 && nodo;nivel++){
-      nodo=nodo.parentElement;
-      if(!nodo || nodo===contenedor) return null;
-      try{
-        if(!nodo.querySelector('img')) continue;
-        var btns=nodo.querySelectorAll('button');
-        for(var i=0;i<btns.length;i++){
-          if(String(btns[i].textContent||'').trim()==='Editar') return nodo;
-        }
-      }catch(e){}
-    }
-    return null;
+  function _categoriaYVendido(card){
+    var categoria='', vendido='';
+    try{
+      var spans=card.querySelectorAll('span');
+      for(var i=0;i<spans.length;i++){
+        var tx=String(spans[i].textContent||'').trim();
+        if(/^\d+\/\d+$/.test(tx)) vendido=tx;
+        else if(tx && tx.length<30 && !categoria) categoria=tx;
+      }
+    }catch(e){}
+    return {categoria:categoria, vendido:vendido};
   }
-  function _resolverEvento(card, contenedor){
-    var titulo=_tituloDeCard(card);
-    if(!titulo) return null;
-    var evs=_leerEventos();
-    var candidatos=[];
-    for(var i=0;i<evs.length;i++){
-      if(evs[i] && _norm(evs[i].title)===_norm(titulo)) candidatos.push(evs[i]);
+  function _botonEditar(eventoId){
+    var b=document.createElement('button');
+    b.type='button';
+    b.textContent='Editar';
+    b.dataset.checktivaAccion='editar';
+    if(eventoId!=null) b.dataset.eventoId=String(eventoId);
+    b.style.cssText='flex:1;display:flex;align-items:center;justify-content:center;gap:6px;background:#8B6914;color:black;border:none;border-radius:999px;padding:10px 14px;font-size:12px;font-weight:900;cursor:pointer;visibility:visible;opacity:1';
+    return b;
+  }
+  function _botonEliminar(eventoId){
+    var b=document.createElement('button');
+    b.type='button';
+    b.textContent='🗑️';
+    b.setAttribute('aria-label','Eliminar evento');
+    b.dataset.checktivaAccion='eliminar';
+    if(eventoId!=null) b.dataset.eventoId=String(eventoId);
+    b.style.cssText='width:40px;height:40px;flex:none;display:flex;align-items:center;justify-content:center;background:rgba(255,59,48,0.15);border:1px solid rgba(255,59,48,0.4);color:#FF3B30;border-radius:999px;font-size:14px;cursor:pointer;visibility:visible;opacity:1';
+    return b;
+  }
+  function _asegurarBotones(card){
+    try{
+      var btns=card.querySelectorAll('button');
+      var editar=null, eliminar=null;
+      for(var i=0;i<btns.length;i++){
+        var accion=btns[i].dataset?btns[i].dataset.checktivaAccion:'';
+        var txt=String(btns[i].textContent||'').trim();
+        if(accion==='editar' || txt==='Editar') editar=btns[i];
+        else if(accion==='eliminar' || txt==='') eliminar=btns[i];
+      }
+      if(editar){
+        editar.style.display='flex';
+        editar.style.visibility='visible';
+        editar.style.opacity='1';
+        editar.style.background='#8B6914';
+        editar.style.color='black';
+      }
+      if(eliminar){
+        eliminar.style.display='flex';
+        eliminar.style.visibility='visible';
+        eliminar.style.opacity='1';
+      }
+      if(editar && eliminar) return;
+      var fila=null;
+      if(editar && editar.parentElement) fila=editar.parentElement;
+      if(!fila){
+        fila=document.createElement('div');
+        fila.style.cssText='padding:16px;display:flex;gap:8px;visibility:visible;opacity:1';
+        card.appendChild(fila);
+      }else{
+        fila.style.display='flex';
+        fila.style.visibility='visible';
+        fila.style.opacity='1';
+      }
+      var eventoId=card.dataset?card.dataset.eventoId:null;
+      if(!editar) fila.appendChild(_botonEditar(eventoId));
+      if(!eliminar) fila.appendChild(_botonEliminar(eventoId));
+    }catch(e){}
+  }
+  function _tarjetaExtra(ev){
+    var card=document.createElement('div');
+    card.className='rounded-[20px] border border-white/10 bg-[#0F0F0F] overflow-hidden';
+    card.dataset.checktivaExtraEvento=String(ev.id);
+    card.dataset.eventoId=String(ev.id);
+    card.style.cssText='border-radius:20px;border:1px solid rgba(255,255,255,0.1);background:#0F0F0F;overflow:hidden';
+    var imgSrc='';
+    try{ imgSrc=(ev.images&&ev.images[0]&&ev.images[0].data)||ev.image||''; }catch(e){}
+    var arriba=document.createElement('div');
+    arriba.style.cssText='position:relative;height:160px;background:#1a1a1a';
+    if(imgSrc){
+      var img=document.createElement('img');
+      img.src=imgSrc;
+      img.alt='';
+      img.style.cssText='height:100%;width:100%;object-fit:cover;display:block';
+      arriba.appendChild(img);
     }
+    var badges=document.createElement('div');
+    badges.style.cssText='position:absolute;left:12px;top:12px;display:flex;gap:8px';
+    var cat=document.createElement('span');
+    cat.textContent=ev.category||'Música';
+    cat.style.cssText='border-radius:999px;background:white;padding:4px 10px;font-size:10px;font-weight:700;color:black';
+    badges.appendChild(cat);
+    var fecha=document.createElement('span');
+    fecha.textContent=ev.date||ev.dateISO||'';
+    fecha.style.cssText='border-radius:999px;background:rgba(0,0,0,0.6);padding:4px 10px;font-size:10px;font-weight:700;color:white';
+    badges.appendChild(fecha);
+    arriba.appendChild(badges);
+    var abajo=document.createElement('div');
+    abajo.style.cssText='position:absolute;left:12px;right:12px;bottom:12px;display:flex;justify-content:space-between;align-items:flex-end;gap:8px';
+    var titulo=document.createElement('div');
+    titulo.className='text-[13px] font-bold text-white leading-tight';
+    titulo.textContent=ev.title||'';
+    titulo.style.cssText='font-size:13px;font-weight:700;color:white;line-height:1.25;text-shadow:0 1px 8px rgba(0,0,0,0.8)';
+    abajo.appendChild(titulo);
+    var vendido=document.createElement('span');
+    vendido.textContent=String(ev.sold||0)+'/'+String(ev.stock||0);
+    vendido.style.cssText='border-radius:999px;background:#8B6914;padding:4px 10px;font-size:10px;font-weight:900;color:black;flex:none';
+    abajo.appendChild(vendido);
+    arriba.appendChild(abajo);
+    card.appendChild(arriba);
+    var fila=document.createElement('div');
+    fila.style.cssText='padding:16px;display:flex;gap:8px;visibility:visible;opacity:1';
+    fila.appendChild(_botonEditar(ev.id));
+    fila.appendChild(_botonEliminar(ev.id));
+    card.appendChild(fila);
+    return card;
+  }
+  function _ponerFaltantes(){
+    try{
+      if(!_esAdmin()) return;
+      var ref=_contenedor();
+      if(!ref || !ref.caja) return;
+      var grid=_grid(ref.caja);
+      if(!grid) return;
+      var cards=[];
+      for(var i=0;i<grid.children.length;i++) cards.push(grid.children[i]);
+      var normales=[], extras={};
+      cards.forEach(function(card){
+        if(card.dataset && card.dataset.checktivaExtraEvento) extras[String(card.dataset.checktivaExtraEvento)]=card;
+        else normales.push(card);
+      });
+      normales.forEach(_asegurarBotones);
+      Object.keys(extras).forEach(function(id){ _asegurarBotones(extras[id]); });
+
+      var eventos=_leerEventos().filter(function(ev){ return ev && ev.id!=null && ev.title; });
+      /* Agrupar por titulo y ver cuales ya salen en la lista */
+      var grupos={};
+      eventos.forEach(function(ev){
+        var k=_norm(ev.title);
+        if(!grupos[k]) grupos[k]=[];
+        grupos[k].push(ev);
+      });
+      var faltantes=[];
+      Object.keys(grupos).forEach(function(k){
+        var pool=grupos[k].slice();
+        normales.forEach(function(card){
+          if(_norm(_tituloCard(card))!==k) return;
+          var datos=_categoriaYVendido(card);
+          var idx=-1;
+          for(var j=0;j<pool.length;j++){
+            var ev=pool[j];
+            var mismaCat=!datos.categoria || _norm(ev.category)===_norm(datos.categoria);
+            var mismoVendido=!datos.vendido || (String(ev.sold||0)+'/'+String(ev.stock||0))===datos.vendido;
+            if(mismaCat && mismoVendido){ idx=j; break; }
+          }
+          if(idx===-1 && pool.length) idx=0;
+          if(idx>=0) pool.splice(idx,1);
+        });
+        pool.forEach(function(ev){ faltantes.push(ev); });
+      });
+      var faltanIds={};
+      faltantes.forEach(function(ev){ faltanIds[String(ev.id)]=true; });
+      Object.keys(extras).forEach(function(id){
+        if(!faltanIds[id]){
+          try{ extras[id].remove(); }catch(e){}
+          delete extras[id];
+        }
+      });
+      faltantes.forEach(function(ev){
+        if(!extras[String(ev.id)]) grid.appendChild(_tarjetaExtra(ev));
+      });
+      if(Object.keys(extras).length || faltantes.length){
+        var total=0;
+        for(var t=0;t<grid.children.length;t++) total++;
+        var texto='Mis eventos creados ('+total+')';
+        if(ref.h3 && ref.h3.textContent!==texto) ref.h3.textContent=texto;
+      }
+    }catch(e){}
+  }
+  function _resolverEvento(card, grid){
+    var titulo=_tituloCard(card);
+    if(!titulo) return null;
+    var candidatos=_leerEventos().filter(function(ev){
+      return ev && _norm(ev.title)===_norm(titulo);
+    });
     if(!candidatos.length) return null;
     if(candidatos.length===1) return candidatos[0];
-    /* Titulos repetidos: desempatar por categoria y vendidos/stock de la tarjeta */
-    var spans=card.querySelectorAll('span');
-    var categoria='', vendidoStock='';
-    for(var s=0;s<spans.length;s++){
-      var tx=String(spans[s].textContent||'').trim();
-      if(/^\d+\/\d+$/.test(tx)) vendidoStock=tx;
-      else if(tx && tx.length<30 && !categoria) categoria=tx;
-    }
+    var datos=_categoriaYVendido(card);
     var filtrados=candidatos.filter(function(ev){
-      if(categoria && _norm(ev.category)!==_norm(categoria)) return false;
-      if(vendidoStock && (String(ev.sold||0)+'/'+String(ev.stock||0))!==vendidoStock) return false;
+      if(datos.categoria && _norm(ev.category)!==_norm(datos.categoria)) return false;
+      if(datos.vendido && (String(ev.sold||0)+'/'+String(ev.stock||0))!==datos.vendido) return false;
       return true;
     });
     if(filtrados.length===1) return filtrados[0];
     if(filtrados.length>1) candidatos=filtrados;
-    /* Ultimo desempate: posicion entre las tarjetas con el mismo titulo */
     try{
-      var cards=contenedor.querySelectorAll('div.rounded-\\[20px\\]');
       var posicion=0, indice=-1;
-      for(var c=0;c<cards.length;c++){
-        if(_norm(_tituloDeCard(cards[c]))!==_norm(titulo)) continue;
-        if(cards[c]===card) indice=posicion;
+      for(var i=0;i<grid.children.length;i++){
+        var c=grid.children[i];
+        if(_norm(_tituloCard(c))!==_norm(titulo)) continue;
+        if(c===card) indice=posicion;
         posicion++;
       }
       if(indice>=0 && candidatos[indice]) return candidatos[indice];
     }catch(e){}
     return candidatos[0];
+  }
+  function _cardDeBoton(btn, caja){
+    var nodo=btn;
+    for(var nivel=0;nivel<7 && nodo;nivel++){
+      nodo=nodo.parentElement;
+      if(!nodo || nodo===caja) return null;
+      try{
+        if(nodo.dataset && nodo.dataset.checktivaExtraEvento) return nodo;
+        if(!nodo.querySelector('img')) continue;
+        var btns=nodo.querySelectorAll('button');
+        for(var i=0;i<btns.length;i++){
+          var accion=btns[i].dataset?btns[i].dataset.checktivaAccion:'';
+          if(accion==='editar' || String(btns[i].textContent||'').trim()==='Editar') return nodo;
+        }
+      }catch(e){}
+    }
+    return null;
   }
   function _leerTumbas(){
     try{
@@ -15348,8 +15530,6 @@ let Na=P.useMemo(()=>{var __ALL__=[].concat(I||[],__CHK_IMGS__||[],__CHK_PAST_EV
         _ultimaReescritura=Date.now();
         return;
       }
-      /* Ya no esta local: reescribir igual cada tanto para que la
-         eliminacion termine de subir y no reviva desde la nube */
       if(Date.now()-_ultimaReescritura>7000){
         var raw=localStorage.getItem('checking_events');
         if(raw){
@@ -15364,9 +15544,7 @@ let Na=P.useMemo(()=>{var __ALL__=[].concat(I||[],__CHK_IMGS__||[],__CHK_PAST_EV
     try{
       var btn=e.target && e.target.closest ? e.target.closest('button') : null;
       if(!btn) return;
-
       if(btn.id==='btn-save-edit'){
-        /* Que lo editado termine de subir aunque la pagina recargue */
         try{
           var modal=document.getElementById('modal-edit-evento-real');
           var idTxt=modal?(modal.textContent||'').match(/ID:\s*([^\s•]+)/):null;
@@ -15378,27 +15556,31 @@ let Na=P.useMemo(()=>{var __ALL__=[].concat(I||[],__CHK_IMGS__||[],__CHK_PAST_EV
         }catch(e3){}
         return;
       }
-
       if(!_esAdmin()) return;
-      var contenedor=_contenedorMisEventos();
-      if(!contenedor || !contenedor.contains(btn)) return;
+      var ref=_contenedor();
+      if(!ref || !ref.caja || !ref.caja.contains(btn)) return;
+      var accion=btn.dataset?btn.dataset.checktivaAccion:'';
       var txt=String(btn.textContent||'').trim();
-      var esEditar=(txt==='Editar');
-      var esEliminar=(txt==='');
+      var esEditar=(accion==='editar' || txt==='Editar');
+      var esEliminar=(accion==='eliminar' || txt==='');
       if(!esEditar && !esEliminar) return;
-      var card=_cardDeBoton(btn, contenedor);
+      var grid=_grid(ref.caja);
+      var card=_cardDeBoton(btn, ref.caja);
       if(!card) return;
-      if(esEliminar){
+      if(esEliminar && !accion){
         var btns=card.querySelectorAll('button');
-        var hayEditar=false;
-        for(var i=0;i<btns.length;i++){
-          if(String(btns[i].textContent||'').trim()==='Editar') hayEditar=true;
-        }
-        if(!hayEditar || btns.length!==2) return;
+        if(btns.length!==2) return;
       }
-      var ev=_resolverEvento(card, contenedor);
-      if(!ev) return; /* sin evento en la lista: que lo maneje el boton original */
-
+      var ev=null;
+      var eventoId=btn.dataset?btn.dataset.eventoId:null;
+      if(eventoId!=null && eventoId!==''){
+        var evs=_leerEventos();
+        for(var i=0;i<evs.length;i++){
+          if(String(evs[i].id)===String(eventoId)){ ev=evs[i]; break; }
+        }
+      }
+      if(!ev) ev=_resolverEvento(card, grid);
+      if(!ev) return;
       if(esEditar){
         if(typeof window.__editEventReal!=='function') return;
         e.preventDefault();
@@ -15407,8 +15589,6 @@ let Na=P.useMemo(()=>{var __ALL__=[].concat(I||[],__CHK_IMGS__||[],__CHK_PAST_EV
         window.__editEventReal(ev.id);
         return;
       }
-
-      /* Eliminar */
       e.preventDefault();
       e.stopPropagation();
       if(e.stopImmediatePropagation) e.stopImmediatePropagation();
@@ -15426,9 +15606,14 @@ let Na=P.useMemo(()=>{var __ALL__=[].concat(I||[],__CHK_IMGS__||[],__CHK_PAST_EV
     }catch(err){}
   },true);
 
-  setInterval(_aplicarTumbas,700);
-  setTimeout(_aplicarTumbas,300);
-  console.log('CheckTiva Admin Eventos: editar y eliminar eventos publicados y nuevos');
+  function _tick(){
+    _ponerFaltantes();
+    _aplicarTumbas();
+  }
+  setInterval(_tick,400);
+  setTimeout(_tick,300);
+  setTimeout(_tick,1000);
+  console.log('CheckTiva Admin Eventos: todos los eventos con Editar y eliminar');
 })();
 </script>
 
