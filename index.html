@@ -14415,7 +14415,7 @@ let Na=P.useMemo(()=>{var __ALL__=[].concat(I||[],__CHK_IMGS__||[],__CHK_PAST_EV
         else if(typeof ev.image==='string'&&ev.image.length<20000) img=ev.image;
       }catch(e){}
       if(!img) img='https://images.unsplash.com/photo-1470229722913-7c0e2dbbafd3?q=80&w=800&auto=format&fit=crop';
-      var c={id:ev.id,title:ev.title,category:ev.category||'',location:ev.location||'',venue:ev.venue||'',address:ev.address||'',date:ev.date||'',dateISO:ev.dateISO||'',day:ev.day||'',time:ev.time||'',price:ev.price||0,stock:ev.stock||0,sold:ev.sold||0,description:typeof ev.description==='string'?ev.description.slice(0,500):'',color:ev.color||'',status:ev.status||'',active:ev.active,featured:ev.featured,createdAt:ev.createdAt||'',image:img,images:[{id:String(ev.id)+'-0',data:img,name:'portada.jpg',size:200000}]};
+      var c={id:ev.id,title:ev.title,category:ev.category||'',location:ev.location||'',venue:ev.venue||'',address:ev.address||'',date:ev.date||'',dateISO:ev.dateISO||'',day:ev.day||'',time:ev.time||'',price:ev.price||0,stock:ev.stock||0,sold:ev.sold||0,description:typeof ev.description==='string'?ev.description.slice(0,500):'',color:ev.color||'',status:ev.status||'',active:ev.active,featured:ev.featured,createdAt:ev.createdAt||'',image:img,images:[{id:String(ev.id)+'-0',data:img,name:'portada.jpg',size:200000}],paymentAccount:ev.paymentAccount||ev.cuentaPago||'',cuentaPago:ev.cuentaPago||ev.paymentAccount||''};
       if(Array.isArray(ev.ticketCategories)) c.ticketCategories=ev.ticketCategories.map(function(tc){ return {id:tc.id,name:tc.name,price:tc.price,stock:tc.stock,desc:tc.desc||tc.description||'',description:tc.description||tc.desc||'',color:tc.color||'',badge:tc.badge||''}; });
       return c;
     });
@@ -14788,6 +14788,434 @@ let Na=P.useMemo(()=>{var __ALL__=[].concat(I||[],__CHK_IMGS__||[],__CHK_PAST_EV
     estado:function(){ return {primeraBajada:_primeraBajada,eventosSucios:_eventosSucios,baseIds:_eventosBaseIds,eliminados:_eventosEliminados,subiendoCE:_subiendoCE,admin:_esAdmin(),intentosBajada:_intentosBajada,ultimoErrorNube:_ultimoErrorNube,modoAuth:_modoAuth,sinUpdatedAt:_sinUpdatedAt}; }
   };
   console.log('CheckTiva Core Tiquetera: cola con confirmacion, estados sin retroceso, pendientes en la nube');
+})();
+</script>
+
+
+<script id="checktiva-cuenta-pago-evento-v1">
+(function(){
+  if(window.__checktivaCuentaPagoEvento) return;
+  window.__checktivaCuentaPagoEvento = true;
+  /* SOLO ESTO:
+     1) En Admin > Eventos (crear evento) un campo: numero de cuenta para
+        pagos de ESE evento. Viene con el numero de siempre.
+     2) En Editar de un evento ya publicado (Mis eventos creados, en la
+        misma parte de Eventos) el mismo campo, con el numero que tenga
+        ese evento, para poder cambiarlo.
+     3) Al publicar / actualizar / guardar, ese numero queda guardado en
+        ese evento, viaja con el evento a los otros celulares y es el que
+        se ve y se copia en el Paso 3 de ese evento.
+     Nada mas se toca. */
+  var DEF = [51,48,48,54,48,49,53,54,51,51].map(function(c){ return String.fromCharCode(c); }).join('');
+  var MAP_KEY = 'checktiva_cuenta_pago_por_evento_v1';
+  var FLAG_KEY = 'checktiva_cuenta_pago_subir_v1';
+  var _pendiente = null;
+  var _editandoId = null;
+  var _formCargado = '';
+  var _formManual = false;
+  var _ultimoTitulo = '';
+  var _ultimaSubidaFlag = 0;
+
+  function _esAdmin(){ try{ return localStorage.getItem('checking_admin')==='true' || localStorage.getItem('checking_isAdmin')==='true'; }catch(e){ return false; } }
+  function _leerEventos(){ try{ var v=JSON.parse(localStorage.getItem('checking_events')||'[]'); return Array.isArray(v)?v:[]; }catch(e){ return []; } }
+  function _leerMapa(){ try{ var v=JSON.parse(localStorage.getItem(MAP_KEY)||'{}'); return (v && typeof v==='object' && !Array.isArray(v))?v:{}; }catch(e){ return {}; } }
+  function _guardarMapa(m){ try{ localStorage.setItem(MAP_KEY, JSON.stringify(m)); }catch(e){} }
+  function _limpiar(v){
+    var s = String(v==null?'':v).replace(/\s+/g,'').trim();
+    if(!s) return DEF;
+    return s.slice(0,40);
+  }
+  function _cuentaDeEvento(ev){
+    if(!ev) return '';
+    var c = ev.paymentAccount || ev.cuentaPago || '';
+    if(!c && _esAdmin()){
+      var m = _leerMapa();
+      if(m[String(ev.id)]) c = m[String(ev.id)];
+    }
+    return c ? _limpiar(c) : '';
+  }
+  function _eventoPorId(id){
+    if(id==null) return null;
+    var evs=_leerEventos();
+    for(var i=0;i<evs.length;i++){ if(String(evs[i].id)===String(id)) return evs[i]; }
+    return null;
+  }
+  function _eventoPorTitulo(titulo, venue){
+    titulo=String(titulo||'').trim().toLowerCase();
+    if(!titulo) return null;
+    venue=String(venue||'').trim().toLowerCase();
+    var evs=_leerEventos(), mejor=null;
+    for(var i=0;i<evs.length;i++){
+      var ev=evs[i];
+      if(!ev || String(ev.title||'').trim().toLowerCase()!==titulo) continue;
+      if(venue && String(ev.venue||'').trim().toLowerCase()===venue) return ev;
+      if(!mejor) mejor=ev;
+    }
+    return mejor;
+  }
+  function _toast(msg){
+    try{
+      var t=document.createElement('div');
+      t.textContent=msg;
+      t.style.cssText='position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#8B6914;color:black;padding:12px 20px;border-radius:999px;font-weight:900;font-size:12px;z-index:999999;box-shadow:0 10px 30px rgba(0,0,0,0.4);max-width:92vw;text-align:center';
+      document.body.appendChild(t);
+      setTimeout(function(){ try{ t.remove(); }catch(e){} },3200);
+    }catch(e){}
+  }
+  function _crearCampo(valor){
+    var box=document.createElement('div');
+    box.className='checktiva-cuenta-pago-box';
+    box.style.cssText='margin:16px 0;border:1.5px solid rgba(139,105,20,0.35);border-radius:20px;padding:14px;background:rgba(139,105,20,0.06)';
+    var titulo=document.createElement('div');
+    titulo.style.cssText='font-weight:900;font-size:13px;color:#8B6914;margin-bottom:4px';
+    titulo.textContent='Número de cuenta para pagos de este evento';
+    box.appendChild(titulo);
+    var nota=document.createElement('div');
+    nota.style.cssText='font-size:11px;color:rgba(255,255,255,0.6);line-height:1.4';
+    nota.textContent='Este es el número que se verá en el Paso 3 cuando compren este evento. Si lo dejas así, queda el de siempre.';
+    box.appendChild(nota);
+    var inp=document.createElement('input');
+    inp.type='text';
+    inp.className='checktiva-cuenta-pago-input';
+    inp.setAttribute('inputmode','tel');
+    inp.setAttribute('autocomplete','off');
+    inp.placeholder=DEF;
+    inp.value=valor||DEF;
+    inp.style.cssText='width:100%;box-sizing:border-box;margin-top:10px;background:rgba(255,255,255,0.06);border:1.5px solid rgba(255,255,255,0.15);color:white;border-radius:999px;padding:12px 18px;font-size:14px;font-weight:700;outline:none';
+    box.appendChild(inp);
+    return box;
+  }
+
+  /* ---- Campo en Admin > Eventos, donde se crean los eventos ---- */
+  function _formularioEventos(){
+    var forms=document.querySelectorAll('form');
+    for(var i=0;i<forms.length;i++){
+      var tx=forms[i].textContent||'';
+      if(tx.indexOf('Título del evento')!==-1 && tx.indexOf('Precio COP')!==-1 &&
+         (tx.indexOf('Publicar Evento')!==-1 || tx.indexOf('Actualizar Evento')!==-1)){
+        return forms[i];
+      }
+    }
+    return null;
+  }
+  function _inyectarEnFormulario(){
+    try{
+      var form=_formularioEventos();
+      if(!form) return;
+      var tituloInput=form.querySelector('input[placeholder*="Feid"]');
+      var venueInput=form.querySelector('input[placeholder*="Movistar"]');
+      var submitBtn=form.querySelector('button[type="submit"]');
+      var titulo=tituloInput?String(tituloInput.value||'').trim():'';
+      var venue=venueInput?String(venueInput.value||'').trim():'';
+      var esActualizar=!!(submitBtn && String(submitBtn.textContent||'').indexOf('Actualizar Evento')!==-1);
+      var box=form.querySelector('.checktiva-cuenta-pago-box');
+      if(box){
+        var inp=box.querySelector('.checktiva-cuenta-pago-input');
+        if(inp){
+          if(!titulo && _ultimoTitulo){
+            inp.value=DEF; _formManual=false; _formCargado=''; _editandoId=null;
+          }else if(esActualizar && titulo && _formCargado!==titulo && !_formManual){
+            var ev=_eventoPorId(_editandoId) || _eventoPorTitulo(titulo,venue);
+            inp.value=_cuentaDeEvento(ev)||DEF;
+            _formCargado=titulo;
+          }else if(!esActualizar && _formCargado && titulo && titulo!==_formCargado && !_formManual){
+            inp.value=DEF; _formCargado='';
+          }
+        }
+        _ultimoTitulo=titulo;
+        return;
+      }
+      var valor=DEF;
+      if(esActualizar && titulo){
+        var ev2=_eventoPorId(_editandoId) || _eventoPorTitulo(titulo,venue);
+        valor=_cuentaDeEvento(ev2)||DEF;
+        _formCargado=titulo;
+      }
+      var nuevo=_crearCampo(valor);
+      var inp2=nuevo.querySelector('.checktiva-cuenta-pago-input');
+      if(inp2) inp2.addEventListener('input',function(){ _formManual=true; });
+      if(submitBtn && submitBtn.parentElement) submitBtn.parentElement.insertBefore(nuevo,submitBtn);
+      else form.appendChild(nuevo);
+      _ultimoTitulo=titulo;
+    }catch(e){}
+  }
+
+  /* ---- Mismo campo al editar un evento ya publicado ---- */
+  function _inyectarEnModalEditar(){
+    try{
+      var modal=document.getElementById('modal-edit-evento-real');
+      if(!modal) return;
+      if(modal.querySelector('.checktiva-cuenta-pago-box')) return;
+      var idTxt=(modal.textContent||'').match(/ID:\s*([^\s•]+)/);
+      var ev=idTxt?_eventoPorId(idTxt[1]):null;
+      var box=_crearCampo(_cuentaDeEvento(ev)||DEF);
+      var contenedor=modal.querySelector('div[style*="flex-direction:column"]') || modal;
+      contenedor.appendChild(box);
+    }catch(e){}
+  }
+
+  /* ---- Guardar la cuenta en ese evento y que nada la pise ---- */
+  function _buscarDestino(arr){
+    if(!_pendiente) return null;
+    var i,ev;
+    if(_pendiente.eventId){
+      for(i=0;i<arr.length;i++){ if(String(arr[i].id)===String(_pendiente.eventId)) return arr[i]; }
+      return null;
+    }
+    var titulo=String(_pendiente.titulo||'').trim().toLowerCase();
+    var venue=String(_pendiente.venue||'').trim().toLowerCase();
+    var mejor=null;
+    for(i=0;i<arr.length;i++){
+      ev=arr[i];
+      if(!ev || String(ev.title||'').trim().toLowerCase()!==titulo) continue;
+      if(_pendiente.esNuevo && _pendiente.idsAntes && _pendiente.idsAntes[String(ev.id)]) continue;
+      if(venue && String(ev.venue||'').trim().toLowerCase()===venue) return ev;
+      if(!mejor) mejor=ev;
+    }
+    return mejor;
+  }
+  function _procesarValorEventos(value){
+    if(typeof value!=='string') return value;
+    if(!_esAdmin() && !_pendiente) return value;
+    var arr;
+    try{ arr=JSON.parse(value); }catch(e){ return value; }
+    if(!Array.isArray(arr)) return value;
+    var mapa=_leerMapa();
+    var cambio=false;
+    if(_pendiente){
+      if(Date.now()-_pendiente.ts>30000){ _pendiente=null; }
+      else{
+        var destino=_buscarDestino(arr);
+        if(destino){
+          mapa[String(destino.id)]=_pendiente.cuenta;
+          _guardarMapa(mapa);
+          _pendiente=null;
+        }
+      }
+    }
+    if(_esAdmin()){
+      for(var i=0;i<arr.length;i++){
+        var ev=arr[i];
+        if(!ev) continue;
+        var c=mapa[String(ev.id)];
+        if(c && (ev.paymentAccount!==c || ev.cuentaPago!==c)){
+          ev.paymentAccount=c;
+          ev.cuentaPago=c;
+          cambio=true;
+        }
+      }
+    }
+    return cambio?JSON.stringify(arr):value;
+  }
+  try{
+    if(!window.__checktivaCuentaPagoSetItem){
+      window.__checktivaCuentaPagoSetItem=true;
+      var _prevInstance=localStorage.setItem.bind(localStorage);
+      localStorage.setItem=function(k,v){
+        if(k==='checking_events'){ try{ v=_procesarValorEventos(v); }catch(e){} }
+        return _prevInstance(k,v);
+      };
+      var _prevProto=Storage.prototype.setItem;
+      Storage.prototype.setItem=function(k,v){
+        if(k==='checking_events'){ try{ v=_procesarValorEventos(v); }catch(e){} }
+        return _prevProto.call(this,k,v);
+      };
+    }
+  }catch(e){}
+
+  function _aplicarPendienteRespaldo(){
+    try{
+      if(!_pendiente) return;
+      if(Date.now()-_pendiente.ts>30000){ _pendiente=null; return; }
+      if(Date.now()-_pendiente.ts<800) return;
+      var evs=_leerEventos();
+      var destino=_buscarDestino(evs);
+      if(!destino) return;
+      if(_cuentaDeEvento(destino)===_pendiente.cuenta){ _pendiente=null; return; }
+      var mapa=_leerMapa();
+      mapa[String(destino.id)]=_pendiente.cuenta;
+      _guardarMapa(mapa);
+      destino.paymentAccount=_pendiente.cuenta;
+      destino.cuentaPago=_pendiente.cuenta;
+      _pendiente=null;
+      localStorage.setItem('checking_events',JSON.stringify(evs));
+    }catch(e){}
+  }
+  function _asegurarSubida(){
+    try{
+      if(!_esAdmin()) return;
+      var flag=null;
+      try{ flag=JSON.parse(localStorage.getItem(FLAG_KEY)||'null'); }catch(e){}
+      if(!flag || !flag.id) return;
+      if(Date.now()-Number(flag.ts||0)>45000){ try{ localStorage.removeItem(FLAG_KEY); }catch(e2){} return; }
+      if(Date.now()-_ultimaSubidaFlag<7000) return;
+      var raw=localStorage.getItem('checking_events');
+      if(!raw) return;
+      if(!_eventoPorId(flag.id)) return;
+      _ultimaSubidaFlag=Date.now();
+      localStorage.setItem('checking_events',raw);
+    }catch(e){}
+  }
+
+  /* ---- Paso 3: mostrar y copiar la cuenta de ese evento ---- */
+  function _checkoutPaso3(){
+    var divs=document.querySelectorAll('div.fixed.inset-0');
+    for(var i=0;i<divs.length;i++){
+      var tx=divs[i].textContent||'';
+      if(tx.indexOf('PASO 3')!==-1 && tx.indexOf('Confirmar pago')!==-1) return divs[i];
+    }
+    return null;
+  }
+  function _cuentaDelCheckout(checkout){
+    var tx=checkout.textContent||'';
+    var evs=_leerEventos();
+    var mejor=null, mejorIdx=Infinity, mejorLargo=-1;
+    for(var i=0;i<evs.length;i++){
+      var ev=evs[i];
+      if(!ev || !ev.title) continue;
+      var idx=tx.indexOf(ev.title);
+      if(idx===-1) continue;
+      if(idx<mejorIdx || (idx===mejorIdx && String(ev.title).length>mejorLargo)){
+        mejor=ev; mejorIdx=idx; mejorLargo=String(ev.title).length;
+      }
+    }
+    return mejor?_cuentaDeEvento(mejor):'';
+  }
+  function _aplicarPaso3(){
+    try{
+      var checkout=_checkoutPaso3();
+      if(!checkout) return;
+      var cuenta=_cuentaDelCheckout(checkout);
+      if(!cuenta || cuenta===DEF) return;
+      var walker=document.createTreeWalker(checkout,NodeFilter.SHOW_TEXT,null,false);
+      var nodos=[],n;
+      while((n=walker.nextNode())) nodos.push(n);
+      for(var i=0;i<nodos.length;i++){
+        var v=nodos[i].nodeValue;
+        if(!v) continue;
+        var nv=v;
+        if(nv.indexOf('•••• ••••')!==-1) nv=nv.split('•••• ••••').join(cuenta);
+        if(nv.trim()===DEF) nv=nv.replace(DEF,cuenta);
+        else if(cuenta.indexOf(DEF)===-1 && nv.indexOf(DEF)!==-1) nv=nv.split(DEF).join(cuenta);
+        if(nv!==v) nodos[i].nodeValue=nv;
+      }
+    }catch(e){}
+  }
+  function _copiar(texto){
+    try{
+      if(navigator.clipboard && navigator.clipboard.writeText){
+        navigator.clipboard.writeText(texto).catch(function(){ _copiarRespaldo(texto); });
+        return;
+      }
+    }catch(e){}
+    _copiarRespaldo(texto);
+  }
+  function _copiarRespaldo(texto){
+    try{
+      var ta=document.createElement('textarea');
+      ta.value=texto;
+      ta.style.cssText='position:fixed;opacity:0;pointer-events:none';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+    }catch(e){}
+  }
+
+  document.addEventListener('click',function(e){
+    try{
+      var btn=e.target && e.target.closest ? e.target.closest('button') : null;
+      if(!btn) return;
+      var txt=String(btn.textContent||'').trim();
+
+      if(txt==='Editar'){
+        var nodo=btn;
+        for(var nivel=0;nivel<6 && nodo;nivel++){
+          nodo=nodo.parentElement;
+          if(!nodo) break;
+          var txNodo=nodo.textContent||'';
+          var evs=_leerEventos();
+          var hallado=null;
+          for(var i=0;i<evs.length;i++){
+            if(evs[i] && evs[i].title && txNodo.indexOf(evs[i].title)!==-1){ hallado=evs[i]; break; }
+          }
+          if(hallado){ _editandoId=hallado.id; break; }
+        }
+        return;
+      }
+
+      if(btn.id==='btn-save-edit'){
+        var modal=document.getElementById('modal-edit-evento-real');
+        var inpM=modal?modal.querySelector('.checktiva-cuenta-pago-input'):null;
+        var idTxt=modal?(modal.textContent||'').match(/ID:\s*([^\s•]+)/):null;
+        if(inpM && idTxt){
+          var cuentaM=_limpiar(inpM.value);
+          var mapaM=_leerMapa();
+          mapaM[String(idTxt[1])]=cuentaM;
+          _guardarMapa(mapaM);
+          _pendiente={eventId:idTxt[1],cuenta:cuentaM,ts:Date.now()};
+          try{ localStorage.setItem(FLAG_KEY,JSON.stringify({id:String(idTxt[1]),cuenta:cuentaM,ts:Date.now()})); }catch(e2){}
+        }
+        return;
+      }
+
+      if(txt.indexOf('Publicar Evento')!==-1 || txt.indexOf('Actualizar Evento')!==-1){
+        var form=btn.closest?btn.closest('form'):null;
+        if(!form) return;
+        if((form.textContent||'').indexOf('Título del evento')===-1) return;
+        var inp=form.querySelector('.checktiva-cuenta-pago-input');
+        if(!inp) return;
+        var tituloInput=form.querySelector('input[placeholder*="Feid"]');
+        var venueInput=form.querySelector('input[placeholder*="Movistar"]');
+        var idsAntes={};
+        _leerEventos().forEach(function(ev){ if(ev && ev.id!=null) idsAntes[String(ev.id)]=true; });
+        var esNuevo=txt.indexOf('Publicar Evento')!==-1;
+        _pendiente={
+          cuenta:_limpiar(inp.value),
+          titulo:tituloInput?String(tituloInput.value||'').trim():'',
+          venue:venueInput?String(venueInput.value||'').trim():'',
+          esNuevo:esNuevo,
+          eventId:esNuevo?null:_editandoId,
+          idsAntes:idsAntes,
+          ts:Date.now()
+        };
+        if(_pendiente.eventId){
+          var mapa=_leerMapa();
+          mapa[String(_pendiente.eventId)]=_pendiente.cuenta;
+          _guardarMapa(mapa);
+        }
+        return;
+      }
+
+      var checkout=_checkoutPaso3();
+      if(!checkout || !checkout.contains(btn)) return;
+      var cuenta=_cuentaDelCheckout(checkout);
+      if(!cuenta || cuenta===DEF) return;
+      var esCopiar=(txt==='Copiar' || txt==='Copiar cuenta' || txt.indexOf('Copiar ')===0);
+      var esNequi=(txt==='Abrir Nequi');
+      var esDavi=(txt==='Abrir App DaviPlata');
+      if(!esCopiar && !esNequi && !esDavi) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if(e.stopImmediatePropagation) e.stopImmediatePropagation();
+      _copiar(cuenta);
+      _toast('¡Número '+cuenta+' copiado!');
+      if(esNequi) window.open('https://recarga.nequi.com.co/','_blank');
+      if(esDavi) window.open('https://www.daviplata.com/wps/portal/daviplata/Home/QueEsDaviPlata/','_blank');
+    }catch(err){}
+  },true);
+
+  function _tick(){
+    _inyectarEnFormulario();
+    _inyectarEnModalEditar();
+    _aplicarPendienteRespaldo();
+    _asegurarSubida();
+    _aplicarPaso3();
+  }
+  setInterval(_tick,350);
+  setTimeout(_tick,300);
+  setTimeout(_tick,1000);
+  console.log('CheckTiva cuenta de pago por evento: campo en Eventos y en Editar, Paso 3 con esa cuenta');
 })();
 </script>
 
