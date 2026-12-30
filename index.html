@@ -11291,188 +11291,306 @@ let Na=P.useMemo(()=>{var __ALL__=[].concat(I||[],__CHK_IMGS__||[],__CHK_PAST_EV
 
 
 
-<script id="checktiva-google-login-fix-v1">
+<script id="checktiva-google-apple-real-v2">
 (function(){
-  if(window.__checktivaGoogleLoginFix) return;
-  window.__checktivaGoogleLoginFix = true;
-  function _leer(clave){
-    try{ var v = localStorage.getItem(clave); if(!v) return []; var a = JSON.parse(v); return Array.isArray(a) ? a : []; }catch(e){ return []; }
-  }
-  function _guardar(clave, arr){
-    try{ localStorage.setItem(clave, JSON.stringify(arr)); }catch(e){}
-  }
-  function _toast(msg){
-    try{ if(window.showToast){ window.showToast(msg); return; } }catch(e){}
+  if(window.__checktivaGoogleAppleReal) return;
+  window.__checktivaGoogleAppleReal = true;
+
+  var SUPABASE_URL = 'https://tvzbllaoszvfvtabhigo.supabase.co';
+  var SUPABASE_KEY = 'sb_publishable_WJGeATxohFhNu-mEUETyaw_btS9JU_i';
+  var PENDIENTE = 'checktiva_oauth_provider_pendiente';
+  var SESION_SUPABASE = 'checktiva_supabase_session';
+
+  function _leerLista(clave){
     try{
+      var v = localStorage.getItem(clave);
+      if(!v) return [];
+      var a = JSON.parse(v);
+      return Array.isArray(a) ? a : [];
+    }catch(e){ return []; }
+  }
+  function _guardar(clave, valor){
+    try{ localStorage.setItem(clave, typeof valor === 'string' ? valor : JSON.stringify(valor)); }catch(e){}
+  }
+  function _nombreProveedor(provider){
+    return provider === 'apple' ? 'Apple' : 'Google';
+  }
+  function _toast(msg, ms){
+    try{
+      var old = document.getElementById('checktiva-oauth-toast');
+      if(old) old.remove();
       var d = document.createElement('div');
+      d.id = 'checktiva-oauth-toast';
       d.textContent = msg;
-      d.style.cssText = 'position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#fff;color:#000;padding:12px 18px;border-radius:999px;font-size:13px;font-weight:700;z-index:99999;box-shadow:0 10px 30px rgba(0,0,0,0.4);max-width:92vw;text-align:center';
+      d.style.cssText = 'position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#fff;color:#000;padding:12px 18px;border-radius:999px;font-size:13px;font-weight:800;z-index:999999;box-shadow:0 10px 30px rgba(0,0,0,0.45);max-width:92vw;text-align:center;line-height:1.35';
       document.body.appendChild(d);
-      setTimeout(function(){ try{ d.remove(); }catch(e){} }, 3500);
+      setTimeout(function(){ try{ d.remove(); }catch(e){} }, ms || 4200);
     }catch(e){}
   }
-  function _nombreDesdeEmail(email){
+  function _proveedorPendiente(){
+    try{
+      var v = sessionStorage.getItem(PENDIENTE) || localStorage.getItem(PENDIENTE) || '';
+      return (v === 'google' || v === 'apple') ? v : '';
+    }catch(e){ return ''; }
+  }
+  function _marcarPendiente(provider){
+    try{ sessionStorage.setItem(PENDIENTE, provider); }catch(e){}
+    try{ localStorage.setItem(PENDIENTE, provider); }catch(e){}
+  }
+  function _limpiarPendiente(){
+    try{ sessionStorage.removeItem(PENDIENTE); }catch(e){}
+    try{ localStorage.removeItem(PENDIENTE); }catch(e){}
+  }
+  function _limpiarUrlAuth(){
+    try{
+      var url = new URL(window.location.href);
+      ['code','error','error_code','error_description'].forEach(function(k){ url.searchParams.delete(k); });
+      url.hash = '';
+      window.history.replaceState({}, document.title, url.pathname + url.search);
+    }catch(e){}
+  }
+  function _nombreDesdeEmail(email, provider){
     try{
       var base = String(email || '').split('@')[0] || '';
-      base = base.replace(/[._-]+/g, ' ').trim();
-      if(!base) return 'Usuario Google';
-      return base.split(' ').map(function(p){ return p.charAt(0).toUpperCase() + p.slice(1).toLowerCase(); }).join(' ');
-    }catch(e){ return 'Usuario Google'; }
+      if(base.indexOf('privaterelay') !== -1 || base.length > 28) return 'Usuario ' + _nombreProveedor(provider);
+      base = base.replace(/[._-]+/g, ' ').replace(/[0-9]+/g, ' ').trim();
+      if(!base) return 'Usuario ' + _nombreProveedor(provider);
+      return base.split(/\s+/).map(function(p){
+        return p.charAt(0).toUpperCase() + p.slice(1).toLowerCase();
+      }).join(' ');
+    }catch(e){ return 'Usuario ' + _nombreProveedor(provider); }
   }
-  function _cerrarGoogleModal(){
-    try{ var m = document.getElementById('checktiva-google-modal'); if(m) m.remove(); }catch(e){}
-  }
-  function _abrirGoogleModal(){
+  function _claveLocalAleatoria(){
     try{
-      _cerrarGoogleModal();
-      var overlay = document.createElement('div');
-      overlay.id = 'checktiva-google-modal';
-      overlay.style.cssText = 'position:fixed;inset:0;z-index:99990;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(0,0,0,0.8);backdrop-filter:blur(8px)';
-      overlay.addEventListener('click', function(e){ if(e.target === overlay) _cerrarGoogleModal(); });
-      var caja = document.createElement('div');
-      caja.style.cssText = 'width:100%;max-width:400px;background:#141414;border:1px solid rgba(255,255,255,0.12);border-radius:28px;padding:24px;box-shadow:0 30px 100px rgba(0,0,0,0.6)';
-      var titulo = document.createElement('div');
-      titulo.style.cssText = 'display:flex;align-items:center;gap:10px';
-      var g = document.createElement('div');
-      g.textContent = 'G';
-      g.style.cssText = 'flex:none;display:flex;align-items:center;justify-content:center;width:40px;height:40px;border-radius:999px;background:#fff;color:#000;font-size:20px;font-weight:900';
-      var t = document.createElement('div');
-      t.style.cssText = 'font-size:16px;font-weight:900;color:#fff';
-      t.textContent = 'Continuar con Google';
-      var x = document.createElement('button');
-      x.type = 'button';
-      x.textContent = '✕';
-      x.style.cssText = 'margin-left:auto;flex:none;width:32px;height:32px;border-radius:999px;background:rgba(255,255,255,0.1);color:#fff;font-weight:900;cursor:pointer';
-      x.addEventListener('click', _cerrarGoogleModal);
-      titulo.appendChild(g); titulo.appendChild(t); titulo.appendChild(x);
-      caja.appendChild(titulo);
-      var sub = document.createElement('div');
-      sub.style.cssText = 'margin-top:12px;font-size:12px;line-height:1.5;color:rgba(255,255,255,0.65)';
-      sub.textContent = 'Usa el correo de tu cuenta de Google. Si ya tienes cuenta con ese correo, entras. Si no, se crea y queda guardada para volver a entrar con el mismo boton Google.';
-      caja.appendChild(sub);
-      var inpEmail = document.createElement('input');
-      inpEmail.id = 'checktiva-google-email';
-      inpEmail.type = 'email';
-      inpEmail.autocomplete = 'email';
-      inpEmail.placeholder = 'tu@gmail.com';
-      inpEmail.style.cssText = 'margin-top:16px;width:100%;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.12);color:#fff;border-radius:999px;padding:13px 16px;font-size:14px;outline:none;box-sizing:border-box';
-      caja.appendChild(inpEmail);
-      var inpNombre = document.createElement('input');
-      inpNombre.id = 'checktiva-google-nombre';
-      inpNombre.type = 'text';
-      inpNombre.placeholder = 'Nombre completo (si es cuenta nueva)';
-      inpNombre.style.cssText = 'margin-top:10px;width:100%;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.12);color:#fff;border-radius:999px;padding:13px 16px;font-size:14px;outline:none;box-sizing:border-box';
-      caja.appendChild(inpNombre);
-      var inpTel = document.createElement('input');
-      inpTel.id = 'checktiva-google-telefono';
-      inpTel.type = 'tel';
-      inpTel.placeholder = 'Telefono WhatsApp (opcional)';
-      inpTel.style.cssText = 'margin-top:10px;width:100%;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.12);color:#fff;border-radius:999px;padding:13px 16px;font-size:14px;outline:none;box-sizing:border-box';
-      caja.appendChild(inpTel);
-      var err = document.createElement('div');
-      err.id = 'checktiva-google-error';
-      err.style.cssText = 'display:none;margin-top:10px;font-size:12px;font-weight:700;color:#FF3B30';
-      caja.appendChild(err);
-      var btn = document.createElement('button');
-      btn.type = 'button';
-      btn.textContent = 'Continuar con Google';
-      btn.style.cssText = 'margin-top:16px;width:100%;background:#fff;color:#000;border-radius:999px;padding:14px;font-size:14px;font-weight:900;cursor:pointer';
-      btn.addEventListener('click', function(){
-        try{
-          var email = (inpEmail.value || '').trim().toLowerCase();
-          var nombre = (inpNombre.value || '').trim();
-          var telefono = (inpTel.value || '').trim();
-          if(!email || email.indexOf('@') === -1){
-            err.style.display = 'block';
-            err.textContent = 'Escribe un correo valido de tu cuenta de Google.';
-            return;
-          }
-          if(!nombre) nombre = _nombreDesdeEmail(email);
-          var users = _leer('checking_users');
-          var todos = _leer('checking_all_users');
-          var existente = null;
-          for(var i=0;i<users.length;i++){ if(users[i] && String(users[i].email||'').toLowerCase() === email){ existente = users[i]; break; } }
-          if(!existente){
-            for(var j=0;j<todos.length;j++){ if(todos[j] && String(todos[j].email||'').toLowerCase() === email){ existente = todos[j]; break; } }
-          }
-          var ahora = new Date().toISOString();
-          if(existente){
-            existente.lastLogin = ahora;
-            existente.provider = existente.provider || 'google';
-            existente.google = true;
-            var lista = [];
-            var visto = {};
-            var base = [existente].concat(users).concat(todos);
-            for(var k=0;k<base.length;k++){
-              var u = base[k];
-              if(!u || !u.email) continue;
-              var em = String(u.email).toLowerCase();
-              if(visto[em]) continue;
-              visto[em] = true;
-              lista.push(u);
-            }
-            _guardar('checking_users', lista);
-            _guardar('checking_all_users', lista);
-            _guardar('checktiva_cuentas_backup', lista);
-            try{ localStorage.setItem('checking_user', JSON.stringify(existente)); }catch(e){}
-            _cerrarGoogleModal();
-            _toast('Hola ' + existente.name + '! Sesion iniciada con Google');
-            setTimeout(function(){ try{ location.reload(); }catch(e){} }, 700);
-            return;
-          }
-          var nuevo = {
-            id: Date.now().toString(),
-            name: nombre,
-            email: email,
-            phone: telefono,
-            pass: '__google__',
-            avatar: nombre.charAt(0).toUpperCase(),
-            createdAt: ahora,
-            lastLogin: ahora,
-            provider: 'google',
-            google: true
-          };
-          var nuevos = [nuevo].concat(users);
-          _guardar('checking_users', nuevos);
-          _guardar('checking_all_users', nuevos);
-          _guardar('checktiva_cuentas_backup', nuevos);
-          try{ localStorage.setItem('checking_user', JSON.stringify(nuevo)); }catch(e){}
-          _cerrarGoogleModal();
-          _toast('Cuenta creada ' + nombre + '! Ya puedes entrar y salir cuando quieras');
-          setTimeout(function(){ try{ location.reload(); }catch(e){} }, 700);
-        }catch(e){
-          err.style.display = 'block';
-          err.textContent = 'No se pudo entrar con Google: ' + e.message;
-        }
-      });
-      caja.appendChild(btn);
-      var cancel = document.createElement('button');
-      cancel.type = 'button';
-      cancel.textContent = 'Cancelar';
-      cancel.style.cssText = 'margin-top:10px;width:100%;background:transparent;border:1px solid rgba(255,255,255,0.15);color:#fff;border-radius:999px;padding:12px;font-size:13px;font-weight:700;cursor:pointer';
-      cancel.addEventListener('click', _cerrarGoogleModal);
-      caja.appendChild(cancel);
-      overlay.appendChild(caja);
-      document.body.appendChild(overlay);
-      setTimeout(function(){ try{ inpEmail.focus(); }catch(e){} }, 50);
-    }catch(e){}
+      var arr = new Uint8Array(24);
+      window.crypto.getRandomValues(arr);
+      var out = '';
+      for(var i=0;i<arr.length;i++) out += ('0' + arr[i].toString(16)).slice(-2);
+      return '__oauth_' + out;
+    }catch(e){
+      return '__oauth_' + Date.now().toString(36) + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
+    }
   }
+  function _decodificarToken(token){
+    try{
+      var parte = String(token || '').split('.')[1] || '';
+      parte = parte.replace(/-/g, '+').replace(/_/g, '/');
+      while(parte.length % 4) parte += '=';
+      var json = decodeURIComponent(window.atob(parte).split('').map(function(c){
+        return '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2);
+      }).join(''));
+      var datos = JSON.parse(json);
+      return {
+        id: datos.sub || '',
+        email: datos.email || '',
+        phone: datos.phone || '',
+        created_at: datos.created_at || '',
+        app_metadata: datos.app_metadata || {},
+        user_metadata: datos.user_metadata || {}
+      };
+    }catch(e){ return null; }
+  }
+  function _fetchConTiempo(url, opts, ms){
+    opts = opts || {};
+    try{
+      if(typeof AbortController !== 'undefined'){
+        var c = new AbortController();
+        var t = setTimeout(function(){ try{ c.abort(); }catch(e){} }, ms || 12000);
+        var o = {};
+        for(var k in opts) o[k] = opts[k];
+        o.signal = c.signal;
+        return window.fetch(url, o).then(function(r){ clearTimeout(t); return r; }).catch(function(e){ clearTimeout(t); throw e; });
+      }
+    }catch(e){}
+    return window.fetch(url, opts);
+  }
+  function _guardarCuentaOAuth(usuario, provider, tokens){
+    var email = String((usuario && usuario.email) || '').trim().toLowerCase();
+    if(!email) throw new Error('La cuenta no trajo correo.');
+    var meta = (usuario && usuario.user_metadata) || {};
+    var appMeta = (usuario && usuario.app_metadata) || {};
+    var providerReal = provider || appMeta.provider || '';
+    if(providerReal !== 'google' && providerReal !== 'apple'){
+      var ids = (usuario && usuario.identities) || [];
+      for(var ii=0;ii<ids.length;ii++){
+        if(ids[ii] && (ids[ii].provider === 'google' || ids[ii].provider === 'apple')){ providerReal = ids[ii].provider; break; }
+      }
+    }
+    if(providerReal !== 'google' && providerReal !== 'apple') providerReal = 'google';
+
+    var listas = [
+      _leerLista('checking_users'),
+      _leerLista('checking_all_users'),
+      _leerLista('checktiva_cuentas_backup')
+    ];
+    var existente = null;
+    var todas = [];
+    var vistos = {};
+    listas.forEach(function(lista){
+      lista.forEach(function(u){
+        if(!u || typeof u !== 'object') return;
+        var em = String(u.email || u.correo || '').trim().toLowerCase();
+        if(em === email && !existente) existente = u;
+        var clave = em || ('id:' + String(u.id || Math.random()));
+        if(!vistos[clave]){ vistos[clave] = true; todas.push(u); }
+      });
+    });
+
+    var ahora = new Date().toISOString();
+    var nombreOAuth = String(meta.full_name || meta.name || meta.display_name || '').trim();
+    var cuenta = {};
+    if(existente){
+      for(var k in existente){
+        if(Object.prototype.hasOwnProperty.call(existente, k)) cuenta[k] = existente[k];
+      }
+    }
+    cuenta.id = cuenta.id || usuario.id || Date.now().toString();
+    cuenta.name = cuenta.name || nombreOAuth || _nombreDesdeEmail(email, providerReal);
+    cuenta.email = email;
+    cuenta.phone = cuenta.phone || usuario.phone || meta.phone || meta.phone_number || '';
+    if(!cuenta.pass) cuenta.pass = _claveLocalAleatoria();
+    cuenta.avatar = cuenta.avatar || String(cuenta.name || email).charAt(0).toUpperCase();
+    if(meta.avatar_url || meta.picture) cuenta.avatarUrl = meta.avatar_url || meta.picture;
+    cuenta.createdAt = cuenta.createdAt || usuario.created_at || ahora;
+    cuenta.lastLogin = ahora;
+    var providerAnterior = cuenta.provider || '';
+    cuenta.provider = providerReal;
+    cuenta.authProvider = providerReal;
+    cuenta.supabaseUserId = usuario.id || cuenta.supabaseUserId || '';
+    cuenta.emailVerified = true;
+    if(providerReal === 'google') cuenta.google = true;
+    if(providerReal === 'apple') cuenta.apple = true;
+    var providers = Array.isArray(cuenta.providers) ? cuenta.providers.slice() : [];
+    if(providerAnterior && providers.indexOf(providerAnterior) === -1) providers.push(providerAnterior);
+    if(providers.indexOf(providerReal) === -1) providers.push(providerReal);
+    cuenta.providers = providers;
+
+    var salida = [cuenta];
+    todas.forEach(function(u){
+      var em = String((u && (u.email || u.correo)) || '').trim().toLowerCase();
+      if(em !== email) salida.push(u);
+    });
+    _guardar('checking_users', salida);
+    _guardar('checking_all_users', salida);
+    _guardar('checktiva_cuentas_backup', salida);
+    _guardar('checking_user', cuenta);
+    _guardar(SESION_SUPABASE, {
+      access_token: tokens.access_token || '',
+      refresh_token: tokens.refresh_token || '',
+      expires_at: tokens.expires_at || '',
+      expires_in: tokens.expires_in || '',
+      token_type: tokens.token_type || 'bearer',
+      provider: providerReal,
+      user_id: usuario.id || ''
+    });
+    return cuenta;
+  }
+  function _mensajeErrorOAuth(provider, descripcion){
+    var d = String(descripcion || '').replace(/\+/g, ' ');
+    var bajo = d.toLowerCase();
+    var nombre = _nombreProveedor(provider);
+    if(bajo.indexOf('provider is not enabled') !== -1 || bajo.indexOf('unsupported provider') !== -1){
+      return nombre + ' todavía no está activado en Supabase. Actívalo en Authentication > Providers > ' + nombre + ' y guarda.';
+    }
+    if(bajo.indexOf('redirect') !== -1 && (bajo.indexOf('not allowed') !== -1 || bajo.indexOf('mismatch') !== -1 || bajo.indexOf('invalid') !== -1)){
+      return 'La dirección de regreso de ' + nombre + ' no está autorizada en Supabase. Revisa Authentication > URL Configuration.';
+    }
+    if(bajo.indexOf('access_denied') !== -1 || bajo.indexOf('cancel') !== -1){
+      return 'Ingreso con ' + nombre + ' cancelado.';
+    }
+    return 'No se pudo entrar con ' + nombre + (d ? ': ' + d : '.');
+  }
+  function _procesarRegresoOAuth(){
+    var hash = {};
+    var query = {};
+    try{ new URLSearchParams(window.location.hash.replace(/^#/, '')).forEach(function(v,k){ hash[k] = v; }); }catch(e){}
+    try{ new URLSearchParams(window.location.search).forEach(function(v,k){ query[k] = v; }); }catch(e){}
+    var provider = _proveedorPendiente();
+    var error = hash.error_description || hash.error || query.error_description || query.error || '';
+    if(error){
+      _limpiarUrlAuth();
+      _limpiarPendiente();
+      setTimeout(function(){ _toast(_mensajeErrorOAuth(provider, error), 8000); }, 350);
+      return;
+    }
+    if(!hash.access_token) return;
+
+    var tokens = {
+      access_token: hash.access_token,
+      refresh_token: hash.refresh_token || '',
+      expires_at: hash.expires_at || '',
+      expires_in: hash.expires_in || '',
+      token_type: hash.token_type || 'bearer'
+    };
+    _limpiarUrlAuth();
+    _fetchConTiempo(SUPABASE_URL + '/auth/v1/user', {
+      method: 'GET',
+      headers: {
+        'apikey': SUPABASE_KEY,
+        'Authorization': 'Bearer ' + tokens.access_token
+      }
+    }, 12000).then(function(r){
+      if(!r.ok) throw new Error('No se pudo confirmar la sesión.');
+      return r.json();
+    }).catch(function(){
+      return _decodificarToken(tokens.access_token);
+    }).then(function(usuario){
+      if(!usuario || !usuario.email) throw new Error('La cuenta no trajo correo.');
+      var cuenta = _guardarCuentaOAuth(usuario, provider, tokens);
+      _limpiarPendiente();
+      _toast('Hola ' + cuenta.name + '! Sesión iniciada con ' + _nombreProveedor(cuenta.provider));
+      setTimeout(function(){ try{ window.location.reload(); }catch(e){} }, 700);
+    }).catch(function(e){
+      _limpiarPendiente();
+      _toast('No se pudo terminar el ingreso: ' + (e && e.message ? e.message : 'inténtalo otra vez.'), 7000);
+    });
+  }
+  function _urlRegreso(){
+    return window.location.origin + window.location.pathname;
+  }
+  function _irAProveedor(provider, btn){
+    if(window.location.protocol === 'file:'){
+      _toast('Abre CheckTiva desde su enlace publicado para entrar con ' + _nombreProveedor(provider) + '.', 7000);
+      return;
+    }
+    if(btn){
+      btn.disabled = true;
+      btn.style.opacity = '0.65';
+      btn.setAttribute('aria-busy', 'true');
+    }
+    _marcarPendiente(provider);
+    var params = new URLSearchParams();
+    params.set('provider', provider);
+    params.set('redirect_to', _urlRegreso());
+    if(provider === 'google') params.set('prompt', 'select_account');
+    window.location.assign(SUPABASE_URL + '/auth/v1/authorize?' + params.toString());
+  }
+  function _proveedorDelBoton(btn){
+    if(!btn) return '';
+    var txt = String(btn.textContent || '').replace(/\s+/g, ' ').trim();
+    var enGrilla = false;
+    try{ enGrilla = !!btn.closest('div.grid'); }catch(e){}
+    if((txt === 'G Google' || txt === 'Google' || (enGrilla && txt.indexOf('Google') !== -1))) return 'google';
+    if((txt.indexOf('Apple') !== -1 && (enGrilla || txt.replace(/[^A-Za-z]/g, '') === 'Apple'))) return 'apple';
+    return '';
+  }
+
   document.addEventListener('click', function(e){
     try{
       var t = e.target;
       if(!t || !t.closest) return;
-      if(t.closest('#checktiva-google-modal')) return;
       var btn = t.closest('button');
-      if(!btn) return;
-      var txt = (btn.textContent || '').trim();
-      var esGoogle = (txt === 'G Google' || txt === 'Google' || (txt.indexOf('Google') !== -1 && btn.closest('div.grid')));
-      if(!esGoogle) return;
+      var provider = _proveedorDelBoton(btn);
+      if(!provider) return;
       e.preventDefault();
       e.stopPropagation();
       if(e.stopImmediatePropagation) e.stopImmediatePropagation();
-      _abrirGoogleModal();
+      _irAProveedor(provider, btn);
     }catch(err){}
   }, true);
+
+  window.addEventListener('hashchange', _procesarRegresoOAuth);
+  _procesarRegresoOAuth();
 })();
 </script>
 
