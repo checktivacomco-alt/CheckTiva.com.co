@@ -120,7 +120,7 @@ div[class*="max-w-[420px]"] input{font-size:16px!important;box-sizing:border-box
 }
 @media (max-width:480px){div[class*="max-w-[420px]"]{padding:20px!important}}
 @media (max-width:360px){#db-categorias-precios-v4 .cat-row-v4{grid-template-columns:minmax(0,1fr) 78px 50px!important}#db-categorias-precios-v4>div:nth-child(2){grid-template-columns:minmax(0,1fr) 78px 50px!important}}
-#checktiva-admin-flotante{left:max(16px,env(safe-area-inset-left))!important;bottom:max(16px,env(safe-area-inset-bottom))!important}
+#checktiva-admin-flotante{left:max(16px,env(safe-area-inset-left))!important;bottom:max(24px,env(safe-area-inset-bottom))!important}
 </style>
 </head>
 <body>
@@ -5068,7 +5068,6 @@ let Na=P.useMemo(()=>{var __ALL__=[].concat(I||[],__CHK_IMGS__||[],__CHK_PAST_EV
       var root=document.getElementById('root');
       var txt=root ? (root.innerText||'') : '';
       if(txt.indexOf('Panel Administrador')!==-1) return true;
-      if(txt.indexOf('ADMIN MODE')!==-1) return true;
       if(txt.indexOf('Dashboard')!==-1 && txt.indexOf('Crear Eventos')!==-1 && txt.indexOf('Ventas / Tickets')!==-1) return true;
       if(txt.indexOf('TÚ ERES EL ADMINISTRADOR')!==-1) return true;
       if(document.querySelector('[data-checktiva-barrita-quieta="1"]') && txt.indexOf('Registros cuentas')!==-1 && txt.indexOf('Pendientes')!==-1) return true;
@@ -5091,14 +5090,26 @@ let Na=P.useMemo(()=>{var __ALL__=[].concat(I||[],__CHK_IMGS__||[],__CHK_PAST_EV
   // Botón flotante Admin siempre visible, fuera de React, para que sí te deje entrar aunque el botón del footer falle
   function _asegurarBotonAdmin(){
     try{
-      if(document.getElementById('checktiva-admin-flotante')) return;
+      var existente=document.getElementById('checktiva-admin-flotante');
+      if(existente){
+        existente.style.display='block';
+        existente.style.visibility='visible';
+        existente.style.opacity='1';
+        existente.style.pointerEvents='auto';
+        existente.style.position='fixed';
+        existente.style.bottom='24px';
+        existente.style.left='16px';
+        existente.style.zIndex='10005';
+        if(existente.parentNode!==document.body) document.body.appendChild(existente);
+        return;
+      }
       // Si el admin ya está abierto, no mostrar el botón
       if(_adminAbierto()) return;
       var b=document.createElement('button');
       b.id='checktiva-admin-flotante';
       b.textContent='Admin';
       b.title='Panel Administrador';
-      b.style.cssText='position:fixed;bottom:16px;left:16px;z-index:10005;background:#8B6914;color:#000;border:none;border-radius:999px;padding:10px 18px;font-size:12px;font-weight:900;cursor:pointer;box-shadow:0 10px 30px rgba(0,0,0,0.5);';
+      b.style.cssText='position:fixed;bottom:24px;left:16px;z-index:10005;background:#8B6914;color:#000;border:none;border-radius:999px;padding:10px 18px;font-size:12px;font-weight:900;cursor:pointer;box-shadow:0 10px 30px rgba(0,0,0,0.5);';
       b.addEventListener('click', function(){
         // Intentar 1) clic en el botón original del footer, 2) si no, ir a ?admin=true
         try{
@@ -13708,22 +13719,27 @@ let Na=P.useMemo(()=>{var __ALL__=[].concat(I||[],__CHK_IMGS__||[],__CHK_PAST_EV
   }
 
 
-  /* ---- 3) COMPROBANTE: el boton Pagar se activa si el OCR lee en el
-     comprobante el valor EXACTO del total de la categoria escogida.
-     No importa la fecha, ni el banco, ni la foto: solo que sea un
-     comprobante de pago y que diga el valor que es. COMPROBANTE-VALOR-20261228 ---- */
+  /* ---- 3) COMPROBANTE: SOLO se busca el numero del total a pagar en la
+     foto que suban. No importa fecha, banco, saldo ni que clase de foto
+     sea: si ese valor aparece en la imagen, el boton Pagar se activa. ---- */
   function _fmtV(n){ try{ return Number(n).toLocaleString('es-CO'); }catch(e){ return String(n); } }
   function _sinAcentoV(s){ return String(s||'').replace(/[áÁ]/g,'a').replace(/[éÉ]/g,'e').replace(/[íÍ]/g,'i').replace(/[óÓ]/g,'o').replace(/[úÚ]/g,'u').replace(/[ñÑ]/g,'n'); }
   function _parseMontoV(txt){
     var m=String(txt||'').replace(/[':·•]/g,'.').match(/([0-9][0-9\.,]*)/); if(!m) return 0;
     var s=m[1];
-    if(s.indexOf(',')!==-1){
+    if(s.indexOf(',')!==-1&&s.indexOf('.')!==-1){
+      var ultimoSep=Math.max(s.lastIndexOf(','),s.lastIndexOf('.'));
+      var decFinal=s.slice(ultimoSep+1);
+      if(decFinal.length===2) s=s.slice(0,ultimoSep).replace(/[\.,]/g,'');
+      else s=s.replace(/[\.,]/g,'');
+    }else if(s.indexOf(',')!==-1){
       var pc=s.split(','); var dec=pc[pc.length-1];
       if(dec.length===2) s=pc.slice(0,-1).join('').replace(/\./g,'');
       else s=s.replace(/[\.,]/g,'');
     }else if(s.indexOf('.')!==-1){
       var pp=s.split('.'); var ult=pp[pp.length-1];
       if(ult.length===3) s=s.replace(/\./g,'');
+      else if(ult.length===4&&/^0{4}$/.test(ult)&&pp.length===2) s=pp[0]+'000';
       else if(ult.length<=2){ pp.pop(); s=pp.join('').replace(/\./g,''); }
       else s=s.replace(/\./g,'');
     }
@@ -13763,34 +13779,61 @@ let Na=P.useMemo(()=>{var __ALL__=[].concat(I||[],__CHK_IMGS__||[],__CHK_PAST_EV
     return fechas;
   }
   function _verificarTextoComprobante(texto,total){
-    total=Number(total)||0;
+    total=Math.round(Number(total)||0);
     var t=String(texto||'');
-    var tNorm=t.replace(/(\d)[Oo](?=[\d\.,])/g,'$10').replace(/([\d\.,])[Oo](\d)/g,'$10$2').replace(/(\d)[lI\|](?=[\d\.,])/g,'$11').replace(/([\d\.,])[lI\|](\d)/g,'$11$2');
-    /* Digitos que el OCR lee como letras dentro del valor: 2B0.000, 2S0.000 */
-    tNorm=tNorm.replace(/[0-9][0-9\.,'’SBGgZQqOo]*/g,function(tok){
-      if(!/[SBGgZQqOo]/.test(tok)) return tok;
-      return tok.replace(/S/g,'5').replace(/B/g,'8').replace(/G/g,'6').replace(/[gQq]/g,'9').replace(/Z/g,'2').replace(/[Oo]/g,'0');
+    if(!total||!t) return {ok:false,montoOk:false,fechaOk:true,montoDetectado:0,fechaDetectada:'',total:total};
+    /* Solo importa encontrar el numero. Si el lector confunde una letra
+       con un digito dentro del valor (Z80.000, 2B0.000, 28O.OOO), se
+       corrige ese token y se sigue buscando el mismo total. */
+    var tNorm=t.replace(/[A-Za-z0-9][A-Za-z0-9\.,'’:·•|!]*/g,function(tok){
+      if(!/\d/.test(tok)) return tok;
+      if(/^mi[l1]$/i.test(tok)) return 'mil';
+      tok=tok.replace(/mi[l1]$/i,'mil');
+      var limpio=tok.replace(/[^A-Za-z0-9]/g,'');
+      var digitos=(limpio.match(/\d/g)||[]).length;
+      var letras=limpio.length-digitos;
+      var letrasNoNumero=limpio.replace(/[0-9OoQDIlZzSsBbGgqAaTt]/g,'').length;
+      if(letras>Math.max(2,Math.ceil(digitos/2))&&letrasNoNumero>2) return tok;
+      return tok.replace(/[OoQD]/g,'0').replace(/[lI|!]/g,'1').replace(/[Zz]/g,'2').replace(/[Ss]/g,'5').replace(/[Bb]/g,'8').replace(/G/g,'6').replace(/[gq]/g,'9').replace(/[Aa]/g,'4').replace(/[Tt]/g,'7');
     });
-    tNorm=tNorm.replace(/saldo\s*(?:disponible|actual|final|inicial)?\s*[:\-]?\s*\$?\s*\d[\d\.,]*/gi,'saldo');
     var tSinEsp=tNorm;
     for(var _ie=0;_ie<4;_ie++){
       tSinEsp=tSinEsp.replace(/(\d)\s*([\.,'’:·•])\s*(?=\d)/g,'$1$2').replace(/(\d)[\s]+(?=\d)/g,'$1');
     }
     var textos=[tNorm,tSinEsp];
+    var totalTxt=String(total);
+    /* Busqueda directa del valor, este donde este en la foto: con puntos,
+       comas, espacios, signo $, COP o centavos .00. No se mira fecha,
+       banco, saldo ni ninguna otra palabra. */
+    var _apareceValor=function(){
+      for(var i=0;i<textos.length;i++){
+        var compacto=textos[i];
+        for(var j=0;j<4;j++) compacto=compacto.replace(/(\d)[\s\.,'’:·•](?=\d)/g,'$1');
+        var reValor=new RegExp('(^|[^0-9])('+totalTxt+'|'+totalTxt+'00)([^0-9]|$)');
+        if(reValor.test(compacto)) return true;
+        if(total%1000===0){
+          var reMil=new RegExp('(^|[^0-9])'+String(total/1000)+'\\s*(mil|mi1|mll|rnil)\\b','i');
+          if(reMil.test(textos[i])) return true;
+        }
+      }
+      return false;
+    };
     var _esAno=function(raw,nv){
       var limpio=String(raw||'').replace(/[^0-9]/g,'');
       return limpio.length===4&&nv>=2000&&nv<=2100;
     };
     var _candidatosExtra=function(raw,lista){
-      var txt=String(raw||'');
+      var txt=String(raw||'').trim();
       /* $280.00 leido sin un cero, o 280.0: tambien cuenta como 280.000 */
-      if(/[\.,]0{1,2}$/.test(txt.trim())){
+      if(/[\.,]0{1,2}$/.test(txt)){
         var base=_parseMontoV(txt);
         if(base>=10) lista.push(base*1000);
       }
+      /* 280.0000: el lector agrego un cero al grupo de miles */
+      if(txt.replace(/[^0-9]/g,'')===totalTxt+'0'&&/[\.,]0{4}$/.test(txt)) lista.push(total);
       /* El signo $ leido como 5 pegado al valor: 5280.000 es $280.000 */
-      if(/^5\d{2,3}[\.,]\d{3}$/.test(txt.trim())||/^5\d[\.,]\d{3}[\.,]\d{3}$/.test(txt.trim())||/^5\d{5,}$/.test(txt.trim())){
-        var sinCinco=_parseMontoV(txt.trim().slice(1));
+      if(/^5\d{2,3}[\.,]\d{3}$/.test(txt)||/^5\d[\.,]\d{3}[\.,]\d{3}$/.test(txt)||/^5\d{5,}$/.test(txt)){
+        var sinCinco=_parseMontoV(txt.slice(1));
         if(sinCinco>=1000) lista.push(sinCinco);
       }
     };
@@ -13818,7 +13861,7 @@ let Na=P.useMemo(()=>{var __ALL__=[].concat(I||[],__CHK_IMGS__||[],__CHK_PAST_EV
         _candidatosExtra(raw.replace(/^(?:\$|§|S|s)\s*/,''),conSigno);
       });
       /* 280 mil, $85 mil, 280mil: el valor con la palabra mil */
-      (tx.match(/(?:\$|§|\bS|\bs)?\s*\d[\d\.,]*\s*mil\b/gi)||[]).forEach(function(raw){
+      (tx.match(/(?:\$|§|\bS|\bs)?\s*\d[\d\.,]*\s*(?:mil|mi1|mll|rnil)\b/gi)||[]).forEach(function(raw){
         var nv=_parseMontoV(raw);
         if(nv>=1&&nv<=20000) conSigno.push(nv*1000);
       });
@@ -13831,23 +13874,13 @@ let Na=P.useMemo(()=>{var __ALL__=[].concat(I||[],__CHK_IMGS__||[],__CHK_PAST_EV
         _candidatosExtra(raw,planos);
       });
     });
-    /* Si el valor exacto aparece en el comprobante, vale: no importa que
-       antes aparezca el ano u otro numero. Eso era lo que bloqueaba el
-       comprobante de la foto: se quedaba con el 2026 y nunca miraba el 280.000. */
-    var montoOk=contextuales.indexOf(total)!==-1||conSigno.indexOf(total)!==-1||planos.indexOf(total)!==-1;
+    var montoOk=_apareceValor()||contextuales.indexOf(total)!==-1||conSigno.indexOf(total)!==-1||planos.indexOf(total)!==-1;
     var montoDetectado=0;
     if(montoOk) montoDetectado=total;
     else if(conSigno.length) montoDetectado=conSigno[0];
     else if(contextuales.length) montoDetectado=contextuales[0];
     else if(planos.length) montoDetectado=planos[0];
-    var fechas=_extraerFechas(t);
-    var fechaOk=false; var fechaDetectada='';
-    for(var i=0;i<fechas.length;i++){
-      if(_fechaEsHoy(fechas[i].dia,fechas[i].mes,fechas[i].anio)){ fechaOk=true; fechaDetectada=fechas[i].txt; break; }
-    }
-    if(!fechaOk&&fechas.length) fechaDetectada=fechas[0].txt;
-    if(!fechaOk&&!fechas.length&&/\bhoy\b/i.test(_sinAcentoV(t))){ fechaOk=true; fechaDetectada='hoy'; }
-    return {ok:!!montoOk,montoOk:montoOk,fechaOk:fechaOk,montoDetectado:montoDetectado,fechaDetectada:fechaDetectada,total:total};
+    return {ok:!!montoOk,montoOk:montoOk,fechaOk:true,montoDetectado:montoDetectado,fechaDetectada:'',total:total};
   }
   try{ window.__checktivaVerificarTextoComprobante=_verificarTextoComprobante; }catch(e){}
   function _checkoutPaso3(){
@@ -13908,8 +13941,7 @@ let Na=P.useMemo(()=>{var __ALL__=[].concat(I||[],__CHK_IMGS__||[],__CHK_PAST_EV
       var img=new Image();
       img.onload=function(){
         try{
-          var escala=Math.min(2,1600/Math.max(1,img.naturalWidth));
-          if(escala<1) escala=1;
+          var escala=Math.min(2,2000/Math.max(1,img.naturalWidth,img.naturalHeight));
           var cv=document.createElement('canvas');
           var borde=24;
           cv.width=Math.max(1,Math.round(img.naturalWidth*escala))+borde*2;
@@ -13917,6 +13949,7 @@ let Na=P.useMemo(()=>{var __ALL__=[].concat(I||[],__CHK_IMGS__||[],__CHK_PAST_EV
           var ctx=cv.getContext('2d');
           ctx.fillStyle='#ffffff'; ctx.fillRect(0,0,cv.width,cv.height);
           ctx.drawImage(img,borde,borde,cv.width-borde*2,cv.height-borde*2);
+          if(invertir==='normal'){ cb(cv.toDataURL('image/jpeg',0.92)); return; }
           var datos=ctx.getImageData(0,0,cv.width,cv.height);
           var px=datos.data;
           for(var i=0;i<px.length;i+=4){
@@ -13936,6 +13969,37 @@ let Na=P.useMemo(()=>{var __ALL__=[].concat(I||[],__CHK_IMGS__||[],__CHK_PAST_EV
       img.src=src;
     }catch(e){ cb(null); }
   }
+  var _lectorCompPromesa=null;
+  function _cargarLectorComp(){
+    if(_lectorCompPromesa) return _lectorCompPromesa;
+    _lectorCompPromesa=new Promise(function(resolve,reject){
+      var listo=function(){
+        if(!window.Tesseract||!window.Tesseract.createWorker){ reject(new Error('sin lector')); return; }
+        window.Tesseract.createWorker('eng').then(function(w){
+          return w.setParameters({tessedit_pageseg_mode:'11',tessedit_char_whitelist:'0123456789.,$milMIL'})
+            .then(function(){ resolve(w); }).catch(function(){ resolve(w); });
+        }).catch(reject);
+      };
+      if(window.Tesseract){ listo(); return; }
+      var urls=[
+        'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js',
+        'https://unpkg.com/tesseract.js@5/dist/tesseract.min.js'
+      ];
+      var idxUrl=0;
+      var cargar=function(){
+        if(idxUrl>=urls.length){ reject(new Error('sin lector')); return; }
+        var sc=document.createElement('script');
+        sc.src=urls[idxUrl];
+        sc.onload=listo;
+        sc.onerror=function(){ idxUrl++; cargar(); };
+        document.head.appendChild(sc);
+      };
+      cargar();
+    });
+    _lectorCompPromesa.catch(function(){ _lectorCompPromesa=null; });
+    return _lectorCompPromesa;
+  }
+  function _precargarLectorComp(){ try{ _cargarLectorComp(); }catch(e){} }
   function _analizarComp(checkout,total,huella){
     var est=_estadoComp();
     est.huella=huella; est.total=total; est.estado='analizando'; est.monto=0; est.fecha=''; est.montoOk=false; est.fechaOk=false;
@@ -13994,35 +14058,63 @@ let Na=P.useMemo(()=>{var __ALL__=[].concat(I||[],__CHK_IMGS__||[],__CHK_PAST_EV
       return;
     }
     var textoAcumulado='';
-    var hacerOCR=function(src,intento,srcOriginal){
+    var workerOCR=null; var workerListo=null;
+    var cerrarWorker=function(){
+      /* No se apaga: queda listo y rapido para la siguiente foto. */
+      workerOCR=null; workerListo=null;
+    };
+    var terminarOCR=function(){ cerrarWorker(); terminar(textoAcumulado); };
+    var obtenerWorker=function(){
+      if(workerListo) return workerListo;
+      workerListo=_cargarLectorComp().then(function(w){ workerOCR=w; return w; });
+      return workerListo;
+    };
+    /* El lector se enfoca en numeros: primero busca el valor suelto en
+       cualquier parte de la foto y solo si no aparece prueba otras
+       formas de leer la misma imagen. Nada mas se verifica. */
+    var leerFoto=function(src,psm,soloNumeros){
+      return obtenerWorker().then(function(w){
+        return w.setParameters({
+          tessedit_pageseg_mode:psm,
+          tessedit_char_whitelist:soloNumeros?'0123456789.,$milMIL':''
+        }).then(function(){ return w.recognize(src); });
+      }).catch(function(){
+        return window.Tesseract.recognize(src,'eng',{logger:function(){}});
+      });
+    };
+    var pasadas=[
+      {psm:'11',soloNumeros:true,pre:'normal'},
+      {psm:'6',soloNumeros:false,pre:'normal'},
+      {psm:'11',soloNumeros:true,pre:false},
+      {psm:'11',soloNumeros:true,pre:true}
+    ];
+    var hacerOCR=function(srcOriginal,intento){
       try{
         if(!window.Tesseract){ fallar(); return; }
-        window.Tesseract.recognize(src,'spa+eng',{logger:function(){}}).then(function(res){
-          var e4=_estadoComp();
-          if(e4.huella!==huella) return;
-          var texto=(res&&res.data&&res.data.text)||'';
-          textoAcumulado+=(textoAcumulado?'\n':'')+texto;
-          var r=_verificarTextoComprobante(textoAcumulado,total);
-          if(r.ok){ terminar(textoAcumulado); return; }
-          if(intento<2){
-            _preprocesarComp(srcOriginal||src,function(src2){
-              if(_estadoComp().huella!==huella) return;
-              if(src2&&src2!==src) hacerOCR(src2,intento+1,srcOriginal||src);
-              else terminar(textoAcumulado);
-            },intento===1);
-            return;
-          }
-          terminar(textoAcumulado);
-        }).catch(function(){ if(_estadoComp().huella===huella) fallar(); });
-      }catch(e){ fallar(); }
+        if(intento>=pasadas.length){ terminarOCR(); return; }
+        var pasada=pasadas[intento];
+        var ejecutar=function(src){
+          if(_estadoComp().huella!==huella){ cerrarWorker(); return; }
+          leerFoto(src,pasada.psm,pasada.soloNumeros).then(function(res){
+            if(_estadoComp().huella!==huella){ cerrarWorker(); return; }
+            var texto=(res&&res.data&&res.data.text)||'';
+            textoAcumulado+=(textoAcumulado?'\n':'')+texto;
+            if(_verificarTextoComprobante(textoAcumulado,total).ok){ terminarOCR(); return; }
+            hacerOCR(srcOriginal,intento+1);
+          }).catch(function(){
+            if(_estadoComp().huella!==huella){ cerrarWorker(); return; }
+            if(intento+1<pasadas.length) hacerOCR(srcOriginal,intento+1);
+            else { cerrarWorker(); fallar(); }
+          });
+        };
+        _preprocesarComp(srcOriginal,function(src2){
+          if(_estadoComp().huella!==huella){ cerrarWorker(); return; }
+          ejecutar(src2||srcOriginal);
+        },pasada.pre);
+      }catch(e){ cerrarWorker(); fallar(); }
     };
     var cargarYOCR=function(src){
-      if(window.Tesseract){ hacerOCR(src,0); return; }
-      var s=document.createElement('script');
-      s.src='https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
-      s.onload=function(){ hacerOCR(src,0); };
-      s.onerror=fallar;
-      document.head.appendChild(s);
+      _cargarLectorComp().then(function(){ hacerOCR(src,0); }).catch(fallar);
     };
     if(imgSrc&&imgSrc.indexOf('data:')===0){ cargarYOCR(imgSrc); return; }
     if(archivo){
@@ -14037,6 +14129,7 @@ let Na=P.useMemo(()=>{var __ALL__=[].concat(I||[],__CHK_IMGS__||[],__CHK_PAST_EV
     if(imgSrc){ cargarYOCR(imgSrc); return; }
     fallar();
   }
+
   function _mensajeComp(checkout,total){
     try{
       var est=_estadoComp();
@@ -14061,16 +14154,15 @@ let Na=P.useMemo(()=>{var __ALL__=[].concat(I||[],__CHK_IMGS__||[],__CHK_PAST_EV
       var hoyTxt=h.dia+'/'+h.mes+'/'+h.anio;
       var txt=''; var color='#FFB000'; var borde='rgba(139,105,20,0.5)';
       if(est.estado==='ok'&&est.total===total){
-        txt='✓ Comprobante verificado: el valor coincide exactamente con $'+_fmtV(total)+' COP. Ya puedes confirmar el pago.';
+        txt='✓ Valor detectado en la foto: $'+_fmtV(total)+' COP. Ya puedes confirmar el pago.';
         color='#00C853'; borde='rgba(0,200,83,0.6)';
       }else if(est.estado==='analizando'){
-        txt='Leyendo tu comprobante... verificando que el valor sea exactamente $'+_fmtV(total)+' COP.';
+        txt='Buscando en tu foto el valor $'+_fmtV(total)+' COP...';
       }else if(est.estado==='mal'&&est.total===total){
         color='#FF3B30'; borde='rgba(255,59,48,0.6)';
-        if(!est.montoOk&&est.monto>0) txt='✕ No coincide el valor: en el comprobante se lee $'+_fmtV(est.monto)+' y tu categoría suma $'+_fmtV(total)+' COP. El botón sigue bloqueado.';
-        else txt='✕ No se pudo leer el valor en ese comprobante. Sube la captura completa y nítida donde se vea el valor exacto $'+_fmtV(total)+' COP. El botón sigue bloqueado.';
+        txt='✕ No se encontró en la foto el valor $'+_fmtV(total)+' COP. Sube una foto donde se vea ese número. El botón sigue bloqueado.';
       }else{
-        txt='Sube el comprobante por $'+_fmtV(total)+' COP. El botón se activa solo si el valor exacto de tu categoría coincide en el comprobante.';
+        txt='Sube una foto donde se vea el valor $'+_fmtV(total)+' COP. El botón se activa cuando ese número aparezca en la foto.';
       }
       if(caja.textContent!==txt) caja.textContent=txt;
       caja.style.color=color;
@@ -14083,11 +14175,12 @@ let Na=P.useMemo(()=>{var __ALL__=[].concat(I||[],__CHK_IMGS__||[],__CHK_PAST_EV
       if(!checkout) return;
       var total=_totalPaso3(checkout);
       if(!total||total<=0) return;
+      _precargarLectorComp();
       var huella=_huellaComp(checkout);
       var est=_estadoComp();
       if(!huella){
         if(est.estado!=='sin'||est.huella){ est.huella=''; est.estado='sin'; est.monto=0; est.fecha=''; est.montoOk=false; est.fechaOk=false; }
-      }else if(huella!==est.huella||total!==est.total){
+      }else if(huella!==est.huella||(total!==est.total&&est.estado!=='analizando')){
         _analizarComp(checkout,total,huella);
       }
       _mensajeComp(checkout,total);
@@ -14141,7 +14234,7 @@ let Na=P.useMemo(()=>{var __ALL__=[].concat(I||[],__CHK_IMGS__||[],__CHK_PAST_EV
       if(!tf||tf.tagName!=='INPUT'||tf.type!=='file') return;
       var est=_estadoComp();
       est.huella=''; est.estado='sin'; est.monto=0; est.fecha=''; est.montoOk=false; est.fechaOk=false;
-      setTimeout(function(){ try{ _verificarComprobanteEstricto(); }catch(e2){} },100);
+      setTimeout(function(){ try{ _verificarComprobanteEstricto(); }catch(e2){} },30);
       setTimeout(function(){ try{ _verificarComprobanteEstricto(); }catch(e3){} },800);
     }catch(err){}
   },true);
